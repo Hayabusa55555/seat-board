@@ -76,7 +76,6 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(410px,37%) 1f
 .tbl.grp .tin{border:4px solid var(--g);padding:2px 6px}
 .grp .who{background:var(--g);color:#fff;margin:0 -6px;padding:0 6px}
 #floor:has(.fit-ng) .links{opacity:.25}
-.rng{color:var(--g);font-size:13px}
 #floor.editing{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:calc(100%/23) var(--ch)}
 .tbl{position:absolute;padding:2px}
 .tin{height:100%;border:2px solid var(--line);border-radius:8px;background:#f8fafa;padding:4px 8px;overflow:hidden;position:relative;cursor:pointer;line-height:1.3}
@@ -84,7 +83,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(410px,37%) 1f
 .tin .top b{font-size:17px}
 .tin .big{font-size:16px;font-weight:700;margin-left:auto}
 .tin .who{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tin .sub{font-size:12px;color:var(--sub);line-height:1.25}.sub span,.sub b{white-space:nowrap}
+.tin .sub{font-size:12px;color:var(--sub);line-height:1.25}.sub span{white-space:nowrap}
 .tin .next{color:var(--blue);font-weight:700}
 .tin .handle{position:relative;min-width:16px;align-self:center}
 .tin .handle::after{content:"";position:absolute;inset:-12px -10px}
@@ -175,7 +174,7 @@ dt{color:var(--sub);font-size:13px}dd{margin:0;overflow-wrap:anywhere}
   .row{grid-template-columns:30px 52px 1fr 38px 84px;gap:4px}.row>:last-child{display:none}.row.seated{box-shadow:inset 4px 0 var(--teal)}
   #selbar{padding:5px 8px;gap:4px}#selbar .txt{flex:1 1 100%;font-size:14px}#selbar .btns{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#selbar .btns button{flex:none}
   .when{gap:10px}.pickrow{gap:4px}.pickrow label.f input{padding:6px 4px}.wheel div{font-size:14px}.wheel .on{font-size:16px}
-  #floor{margin:2px;--ch:28px}.tbl{padding:1px}.tin{padding:2px 4px}.tbl.grp .tin{padding:0 3px;border-width:3px}.grp .who{margin:0 -3px;padding:0 3px}.rng{font-size:12px}
+  #floor{margin:2px;--ch:28px}.tbl{padding:1px}.tin{padding:2px 4px}.tbl.grp .tin{padding:0 3px;border-width:3px}.grp .who{margin:0 -3px;padding:0 3px}
 }
 @media(max-width:599px){ /* スマホは席の幅が狭いので2段にする */
   .tin .top{flex-wrap:wrap;gap:0 4px;justify-content:space-between}.tin .top b{font-size:15px}.tin .big{order:3;flex:0 0 100%;margin:0;font-size:15px;line-height:1.15}
@@ -516,7 +515,7 @@ function renderFloor(){
     const on=r&&!editing,g=on&&groups.get(r.id);
     return`<div class="tbl ${cls} ${g?'grp':''}" data-table="${t.id}" ${on?`data-drag="${r.id}"`:''} style="${g?`--g:${g.c};`:''}left:${t.x/COLS*100}%;top:calc(var(--ch)*${t.y});width:${t.w/COLS*100}%;height:calc(var(--ch)*${t.h})">
       <div class="tin" data-act="table" data-id="${t.id}" tabindex="0" role="button" ${editing?'style="touch-action:none;cursor:move"':''}><div class="top"><b>${esc(t.name)}</b><span class="big">${big}</span>${on?'<span class="handle" aria-hidden="true">⠿</span>':''}</div>
-      ${on?`<div class="who">${g?g.m+' ':''}${esc(label(r))}</div><div class="sub">${r.party}名 <span>${sub}</span>${g&&!then?` <b class="rng">${esc(names(r))}</b>`:''}${then?` <span class="next">次${hm(then.time)}${mark(then)}</span>`:''}</div>${burn}`:`<div class="sub">${editing?'':'空き'}</div>`}</div></div>`}).join('')+'</div>';
+      ${on?`<div class="who">${g?g.m+' ':''}${esc(label(r))}</div><div class="sub">${r.party}名 <span>${sub}</span>${then?` <span class="next">次${hm(then.time)}${mark(then)}</span>`:''}</div>${burn}`:`<div class="sub">${editing?'':'空き'}</div>`}</div></div>`}).join('')+'</div>';
 }
 function renderTime(){
   const o=S.set.open*60,c=S.set.close*60,L=c-o,pc=m=>(m-o)/L*100;
