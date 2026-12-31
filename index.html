@@ -88,11 +88,10 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(410px,37%) 1f
 .tin .next{color:var(--blue);font-weight:700}
 .tin .handle{position:relative;min-width:16px;align-self:center}
 .tin .handle::after{content:"";position:absolute;inset:-12px -10px}
-.tin .burn{position:absolute;left:0;bottom:0;height:4px;background:var(--teal)}
 .s-booked .tin{border-color:#8fb0d8;background:#f1f6fd}
 .s-seated .tin{border-color:var(--teal);background:var(--teal-bg)}
-.s-lo .tin{border-color:#c27a0a;background:var(--amber-bg)}.s-lo .burn{background:#c27a0a}
-.s-over .tin{border-color:var(--red);background:var(--red-bg)}.s-over .burn{background:var(--red)}
+.s-lo .tin{border-color:#c27a0a;background:var(--amber-bg)}
+.s-over .tin{border-color:var(--red);background:var(--red-bg)}
 .fit-ok .tin,.tl.fit-ok{box-shadow:0 0 0 3px #19a08f;opacity:1}
 .fit-ng{opacity:.4}
 .over .tin,.tl.over{outline:4px solid var(--ink);outline-offset:-2px;opacity:1}
@@ -382,12 +381,11 @@ const live=r=>r.status==='booked'||r.status==='seated';
 const onDay=(d=date)=>S.res.filter(r=>r.date===d).sort((a,b)=>a.time-b.time);
 const label=r=>r.name||(r.walkin?'予約なし':'名前なし');
 
-/* 使用時間帯（ミリ秒）。来店中は実際の着席時刻から計算する */
+/* 使用時間帯（ミリ秒）。来店が遅れても早くても、予約の時間で計算する。終わりを過ぎても来店中なら今まで延ばす */
 function span(r){
-  if(r.status==='seated')return[r.seatedAt,Math.max(r.seatedAt+r.dur*MIN,r.date===today()?Date.now():0)];
-  if(r.status==='done')return[r.seatedAt,r.leftAt];
-  const s=base(r.date)+r.time*MIN;return[s,s+r.dur*MIN];
+  const s=base(r.date)+r.time*MIN,e=s+r.dur*MIN;return[s,r.status==='seated'&&r.date===today()?Math.max(e,Date.now()):e];
 }
+const endAt=r=>base(r.date)+(r.time+r.dur)*MIN; // 終了予定
 function clashes(tid,s,e,ex,d,c=S.set.clean*MIN){
   return S.res.filter(r=>r.id!==ex&&r.date===d&&live(r)&&r.tables.includes(tid)&&(([a,b])=>s<b+c&&a<e+c)(span(r)));
 }
@@ -449,10 +447,10 @@ function alertList(){
   for(const r of onDay()){
     const n=`${names(r)||'席未定'} ${label(r)}`;
     if(r.status==='seated'){
-      const left=Math.ceil((r.seatedAt+r.dur*MIN-now)/MIN),el=mins(now-r.seatedAt);
+      const left=Math.ceil((endAt(r)-now)/MIN),el=mins(now-r.seatedAt);
       if(left<=0)out.push({p:0,red:1,t:`${n}：${-left}分超過`,r});
       else if(left<=S.set.lo){if(!r.loDone)out.push({p:1,t:`${n}：ラストオーダー（残り${left}分）`,r,k:'loDone'})}
-      else if(el>=S.set.call&&!r.called)out.push({p:3,t:`${n}：追加注文の声かけ（${el}分経過）`,r,k:'called'});
+      else if(el>=S.set.call&&!r.called)out.push({p:3,t:`${n}：追加注文の声かけ（来店から${el}分）`,r,k:'called'});
     }else if(r.status==='booked'){
       const d=Math.floor((now-base(r.date)-r.time*MIN)/MIN);
       if(r.walkin&&!r.tables.length)out.push({p:1,t:`${label(r)} ${r.party}名：${Math.max(0,d)}分お待ち`,r});
@@ -480,8 +478,7 @@ function renderList(){
   :!show.length?'<div class="empty">該当する予約はありません。</div>'
   :`<div class="row head"><span></span><span>時間</span><span>名前</span><span>人数</span><span>席</span><span>状態</span></div>`+show.map(r=>{
     let sub=`${r.dur}分`;
-    if(r.status==='seated')sub=`滞在 ${mins(Date.now()-r.seatedAt)}/${r.dur}分`;
-    if(r.status==='done')sub=`滞在 ${mins(r.leftAt-r.seatedAt)}分${r.sales?' '+yen(r.sales):''}`;
+    if(r.status==='done'&&r.sales)sub=yen(r.sales);
     sub=[sub,r.course,r.note].filter(Boolean).join('・');
     return`<div class="row ${live(r)?r.status:'end'} ${sel===r.id?'sel':''}" data-act="select" data-id="${r.id}" ${live(r)?`data-drag="${r.id}"`:''} tabindex="0" role="button">
       <span class="handle" ${live(r)?'':'style="visibility:hidden"'} aria-hidden="true">⠿</span><span class="t">${hm(r.time)}</span>
@@ -520,16 +517,15 @@ function renderFloor(){
     }
   }
   $('#board').innerHTML=`<div id="floor" class="${editing?'editing':''}" style="height:calc(var(--ch)*${rows})"><svg class="links" viewBox="0 0 ${COLS} ${rows}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>`+S.tables.map(t=>{
-    const{c,next}=current(t),r=c||next[0],then=c?next[0]:next[1];let cls='',big='',sub='',burn='';
+    const{c,next}=current(t),r=c||next[0],then=c?next[0]:next[1];let cls='',big='',sub='';
     if(!editing&&c){
-      const el=mins(Date.now()-c.seatedAt),left=Math.ceil((c.seatedAt+c.dur*MIN-Date.now())/MIN);
-      cls=left<=0?'s-over':left<=S.set.lo?'s-lo':'s-seated';big=el+'分';
-      sub=left>0?`残${left}分`:`${-left}分超過`;burn=`<div class="burn" style="width:${Math.min(100,el/c.dur*100)}%"></div>`;
+      const left=Math.ceil((endAt(c)-Date.now())/MIN);
+      cls=left<=0?'s-over':left<=S.set.lo?'s-lo':'s-seated';big=hm(c.time);sub=left>0?'来店中':`${-left}分超過`;
     }else if(!editing&&r){cls='s-booked';big=hm(r.time)}
     const on=r&&!editing,g=on&&groups.get(r.id);
     return`<div class="tbl ${cls} ${g?'grp':''}" data-table="${t.id}" ${on?`data-drag="${r.id}"`:''} style="${g?`--g:${g.c};`:''}left:${t.x/COLS*100}%;top:calc(var(--ch)*${t.y});width:${t.w/COLS*100}%;height:calc(var(--ch)*${t.h})">
       <div class="tin" data-act="table" data-id="${t.id}" tabindex="0" role="button" ${editing?'style="touch-action:none;cursor:move"':''}><div class="top"><b>${esc(t.name)}</b><span class="big">${big}</span>${on?'<span class="handle" aria-hidden="true">⠿</span>':''}</div>
-      ${on?`<div class="who">${mark(r)}${esc(label(r))}</div><div class="sub">${r.party}名 <span>${sub}</span>${then?` <span class="next">次${hm(then.time)}${mark(then)}</span>`:''}</div>${burn}`:`<div class="sub">${editing?'':'空き'}</div>`}</div></div>`}).join('')+'</div>';
+      ${on?`<div class="who">${mark(r)}${esc(label(r))}</div><div class="sub">${r.party}名 <span>${sub}</span>${then?` <span class="next">次${hm(then.time)}${mark(then)}</span>`:''}</div>`:`<div class="sub">${editing?'':'空き'}</div>`}</div></div>`}).join('')+'</div>';
 }
 function renderTime(){
   const o=S.set.open*60,c=S.set.close*60,L=c-o,pc=m=>(m-o)/L*100;
@@ -633,7 +629,7 @@ async function seat(id){
   if(!r.tables.length){startPick(id);closeDlg();render();return toast('先に席を選んでください')}
   const occ=S.res.find(x=>x.id!==id&&x.date===r.date&&x.status==='seated'&&x.tables.some(t=>r.tables.includes(t)));
   if(occ)return toast(`${names(occ)}は${label(occ)}がまだ使用中です`);
-  closeDlg();sel=null;change(()=>{r.status='seated';r.seatedAt=Date.now();r.called=r.loDone=false},`${label(r)}が来店しました（${names(r)}）`);
+  closeDlg();sel=null;change(()=>{r.status='seated';r.seatedAt=Date.now();if(r.walkin)r.time=nowMin();r.called=r.loDone=false},`${label(r)}が来店しました（${names(r)}）`);
 }
 
 /* ---------- ドラッグ ---------- */
@@ -780,7 +776,7 @@ function readForm(){
   return{date:w?today():f.get('date'),time:w?nowMin():form.time,party:Number(f.get('party'))||1,dur:form.dur,
     name:toKata(f.get('name')).trim(),phone:f.get('phone').trim(),course:f.get('course').trim(),note:f.get('note').trim()};
 }
-function formSpan(v){const o=form.id&&get(form.id);if(o?.status==='seated')return[o.seatedAt,o.seatedAt+v.dur*MIN];const s=base(v.date)+v.time*MIN;return[s,s+v.dur*MIN]}
+function formSpan(v){const s=base(v.date)+v.time*MIN;return[s,s+v.dur*MIN]}
 function renderAvail(){
   const v=readForm();if(!v.date)return;
   const[s,e]=formSpan(v),ok=new Set(free(s,e,form.id,v.date).map(t=>t.id));
@@ -839,8 +835,7 @@ dlg.addEventListener('submit',async e=>{
 function openDetail(id){
   const r=get(id),td=r.date===today(),b=(a,t,c='')=>`<button data-act="${a}" data-id="${id}" class="${c}">${t}</button>`;
   const row=(a,v)=>v?`<dt>${a}</dt><dd>${v}</dd>`:'';
-  let time=`${hm(r.time)}〜${hm(r.time+r.dur)}（${r.dur}分）`;
-  if(r.seatedAt&&r.status!=='booked'){const f=x=>hm(Math.floor((x-base(r.date))/MIN));time=`来店 ${f(r.seatedAt)}、${r.status==='done'?`退店 ${f(r.leftAt)}（${mins(r.leftAt-r.seatedAt)}分）`:`終了予定 ${f(r.seatedAt+r.dur*MIN)}`}`}
+  const time=`${hm(r.time)}〜${hm(r.time+r.dur)}（${r.dur}分）`;
   openDlg(`<div class="in"><h2>${esc(label(r))} ${r.party}名 <span class="tag ${r.status}">${stName(r)}</span></h2><dl>${row('時間',time)}${row('席',r.tables.length?mark(r)+esc(names(r)):'未定')}${row('コース',esc(r.course))}${row('電話',esc(r.phone))}${row('メモ',esc(r.note))}${row('会計',r.sales?yen(r.sales):'')}</dl>
   <div class="acts">${r.status==='booked'&&td?b('seat','来店','primary'):''}${r.status==='seated'?b('pay','会計・退店','primary')+b('ext','30分延長'):''}${r.status==='done'?b('pay','金額を変更')+b('back','来店中に戻す'):''}${live(r)?b('editRes','変更')+b('pick',r.tables.length?'席を移動':'席を選ぶ')+(r.status==='booked'&&r.tables.length?b('clearSeats','席を外す'):''):''}${r.status==='booked'?b('noshow','来店なし','danger')+b('cancel','予約取消','danger'):''}${r.status==='cancel'||r.status==='noshow'?b('restore','予約に戻す')+b('delete','完全に削除','danger'):''}<button class="push" data-act="close">閉じる</button></div></div>`);
 }
@@ -871,7 +866,7 @@ function openHelp(){
     ['急に席を変える',['予約を押して「席を移動」、移る席をすべて選んで「確定」を押す。確定するまで変わらない','1卓だけなら、席の「⠿」を押さえて新しい席までスライドでもよい','来店中のお客様も同じように移せる','移動先が埋まっていたら「席を入れ替える」を選べる','つなげた席は、動かした1卓だけが移る']],
     ['時間表で変える',['「⠿」を押さえて、上下で席、左右で時間を変える（15分単位）','来店中のお客様は席だけ変えられる','5分単位で変えるときは、予約を押して「詳細」→「変更」から選ぶ']],
     ['席が空く時間の計算',['1組は滞在120分＋片付け30分で計算する。17:00の予約なら、次は19:30から','それより早く入れると確認が出る。早めに空きそうなら「重なったまま」で入れられる','席を選ぶボタンの「19:30〜」は、その席が次に使える時間']],
-    ['当日の流れ',['来たら予約を押して「来店」。滞在時間が動き出す','帰るときは席を押し、お客様を選んで「会計・退店」']],
+    ['当日の流れ',['来たら予約を押して「来店」。席の色が変わるだけで、時間は予約の時間のまま（遅れて来ても終了は変わらない）','帰るときは席を押し、お客様を選んで「会計・退店」']],
     ['間違えたとき',['変更した直後に、下に出る「元に戻す」を押す']]];
   openDlg(`<div class="in help"><h2>使い方</h2>${h.map(([t,l])=>`<h3>${t}</h3><ul>${l.map(x=>`<li>${x}</li>`).join('')}</ul>`).join('')}<div class="acts"><button class="primary" data-act="close">閉じる</button></div></div>`);
 }
