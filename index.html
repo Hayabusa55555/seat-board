@@ -157,7 +157,7 @@ label.f textarea{height:62px}
 .chips button{min-height:46px;padding:4px 0;line-height:1.2}
 .chips small{display:block;font-size:11px}
 .chips button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
-.chips button.busy{background:#e3e7e8;color:var(--sub)}
+.chips button.busy:not([aria-pressed=true]){background:#e3e7e8;color:var(--sub)}
 .info{background:#f1f4f4;border-radius:6px;padding:9px 12px;margin-top:8px;font-size:14px}
 .info.bad{background:var(--red-bg)}
 dl{display:grid;grid-template-columns:90px 1fr;gap:6px 10px;margin:0}
@@ -165,6 +165,17 @@ dt{color:var(--sub);font-size:13px}dd{margin:0;overflow-wrap:anywhere}
 #toast{position:fixed;inset:auto auto 20px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--char);color:#fff;border-radius:8px;padding:8px 10px 8px 16px;gap:12px;align-items:center;width:max-content;max-width:94vw}
 #toast:popover-open{display:flex}
 #toast button{min-height:36px;color:var(--ink)}
+
+@media(orientation:landscape) and (min-width:700px){ /* 横画面の予約入力：左に内容、右に席。スクロールなしで収める */
+  dialog.two{width:min(980px,calc(100vw - 20px));max-height:calc(100dvh - 12px)}
+  .two form{display:grid;grid-template-columns:1.08fr 1fr;grid-template-rows:auto 1fr auto;column-gap:22px;padding:14px 18px}
+  .two h2{grid-column:1/-1;margin-bottom:8px}
+  .two .fields{grid-row:2/4;gap:10px 12px;align-content:start}
+  .two #avail{display:flex;flex-direction:column;min-width:0}
+  .two .picked{margin-top:0;order:1}.two .chips{order:2;grid-template-columns:repeat(6,minmax(0,1fr))}
+  .two .info{order:3;max-height:112px;overflow-y:auto;font-size:13px} /* 注意は席の下に出し、押している席が動かないようにする */
+  .two .acts{grid-column:2;margin-top:10px}.two .acts .primary{flex:1;max-width:220px;min-height:46px}
+}
 
 @media(max-width:860px){
   main{grid-template-columns:1fr;grid-template-rows:minmax(150px,42%) 1fr;padding:6px;gap:6px}
@@ -690,7 +701,7 @@ addEventListener('pointerup',e=>endDrag(e));addEventListener('pointercancel',e=>
 
 /* ---------- ダイアログ ---------- */
 const dlg=$('#dlg');let askDone=null;
-function openDlg(h){dlg.innerHTML=h;if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
+function openDlg(h){dlg.innerHTML=h;dlg.classList.toggle('two',h.includes('id="resForm"'));if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
 function closeDlg(){if(dlg.open)dlg.close()}
 const adlg=$('#ask');adlg.addEventListener('close',()=>{if(!adlg.open&&askDone){askDone(false);askDone=null}});
 function ask(t,lines,opts){return new Promise(res=>{askDone=res;adlg.innerHTML=`<div class="in"><h2>${esc(t)}</h2>${lines.filter(Boolean).map(x=>`<p>${esc(x)}</p>`).join('')}<div class="acts">${opts.map(([v,l,c])=>`<button data-act="askYes" data-v="${v}" class="${c}">${esc(l)}</button>`).join('')}<button data-act="askNo" class="push">やめる</button></div></div>`;if(!adlg.open)adlg.showModal()})}
