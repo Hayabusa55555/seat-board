@@ -109,7 +109,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(410px,37%) 1f
 #ghost{position:fixed;z-index:99;pointer-events:none;background:var(--char);color:#fff;border-radius:8px;padding:10px 14px;font-weight:700;box-shadow:0 8px 24px #0005;transform:translate(-50%,-120%);white-space:nowrap}
 body.dragging{user-select:none;cursor:grabbing}
 
-#time{min-width:max(900px,calc(92px + var(--hours,13)*112px))}
+#time{position:relative;min-width:max(900px,calc(92px + var(--hours,13)*112px))}
 .tl{display:grid;grid-template-columns:92px 1fr;border-bottom:1px solid var(--line);height:52px}
 .tl .lab{display:flex;align-items:center;padding:6px 10px;border-right:1px solid var(--line);background:#fff;position:sticky;left:0;z-index:3;white-space:nowrap}
 .tl .track{position:relative;overflow:hidden}
@@ -118,6 +118,8 @@ body.dragging{user-select:none;cursor:grabbing}
 .nowline{position:absolute;top:0;bottom:0;border-left:2px solid var(--red);z-index:2}
 .blk{position:absolute;top:5px;bottom:5px;border-radius:5px;background:var(--blue-bg);border:1px solid #8fb0d8;padding:2px 7px;font-size:12px;overflow:hidden;white-space:nowrap;cursor:grab;line-height:1.35;display:flex;gap:4px}
 .blk .handle{min-width:26px;margin-left:-6px;font-size:16px}
+.blk .tx{z-index:2;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 3px #fff,0 0 4px #fff;position:absolute;top:50%;transform:translateY(-50%)}.blk .gm{z-index:2;position:absolute;top:50%;margin:-9px 0 0}
+.ln{position:absolute;width:3px;background:var(--g);box-shadow:0 0 0 1.5px #fff;z-index:1;pointer-events:none}#time:has(.fit-ng) .ln{opacity:.25}
 .blk.moving{opacity:.35}
 .blk.pv{background:#22292ce0;border:2px solid var(--char);color:#fff;font-weight:700;z-index:4;align-items:center;pointer-events:none}
 .picked{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;margin-top:6px;font-size:14px}
@@ -534,9 +536,19 @@ function renderTime(){
   let hrs='',hd='';for(let h=S.set.open;h<S.set.close;h++){hrs+=`<span class="hr" style="left:${pc(h*60)}%"></span>`;hd+=`<span class="hr" style="left:${pc(h*60)}%">${h}時</span>`}
   const n=nowMin(),nl=date===today()&&n>=o&&n<=c?`<span class="nowline" style="left:${pc(n)}%"></span>`:'';
   const rs=onDay().filter(r=>live(r)||r.status==='done'),b0=base(date);
+  /* 同じ組の印を縦の線で結ぶ。近い時刻に始まる組どうしは、線が重ならないよう印の位置をずらす */
+  const ppm=Math.max(808,(S.set.close-S.set.open)*112,$('#board').clientWidth-92)/L,X0=r=>((span(r)[0]-b0)/MIN-o)*ppm,ln=[];
+  for(const r of rs)if(groups.has(r.id)){
+    const rows=S.tables.map((t,i)=>r.tables.includes(t.id)?i:-1).filter(i=>i>=0),a=rows[0],b=rows.at(-1);let at=46;
+    for(let go=true;go;){go=false;for(const l of ln)if(l.a<=b&&a<=l.b&&Math.abs(l.x-X0(r)-at)<20){at=l.x-X0(r)+20;go=true}}
+    ln.push({r,rows,a,b,at,x:X0(r)+at});
+  }
+  // 文字の開始位置：自分の印と、その行を通るほかの線より右にする
+  const textAt=(r,i)=>{const me=ln.find(l=>l.r===r);let p=me?me.at+13:32;for(const l of ln.filter(l=>l!==me&&l.a<i&&i<l.b).sort((a,b)=>a.x-b.x)){const d=l.x-X0(r);if(d>p-8&&d<p+22)p=d+7}return p};
+  const lines=ln.map(l=>l.rows.slice(1).map((y,k)=>`<i class="ln" style="--g:${groups.get(l.r.id).c};left:calc(92px + (100% - 92px)*${((span(l.r)[0]-b0)/MIN-o)/L} + ${l.at-1.5}px);top:${30+52*l.rows[k]+35}px;height:${52*(y-l.rows[k])-18}px"></i>`).join('')).join('');
   $('#board').innerHTML=`<div id="time" style="--hours:${S.set.close-S.set.open}"><div class="tl head"><div class="lab"></div><div class="track">${hd}</div></div>`+S.tables.map((t,i)=>`<div class="tl" data-table="${t.id}"><div class="lab"><b>${esc(t.name)}</b></div><div class="track" data-act="table" data-id="${t.id}">${hrs}${nl}${rs.filter(r=>r.tables.includes(t.id)).map(r=>{
     const[s,e]=span(r).map(x=>(x-b0)/MIN),bad=live(r)&&clashes(t.id,...span(r),r.id,date,S.set.clean*MIN/2).length,g=groups.get(r.id),at=k=>g&&S.tables[k]&&r.tables.includes(S.tables[k].id);
-    return(live(r)?`<div class="cln" style="left:${pc(e)}%;width:${S.set.clean/L*100}%">片付け</div>`:'')+`<div class="blk ${r.status} ${bad?'clash':''} ${g?'grp':''} ${at(i-1)?'up':''} ${at(i+1)?'dn':''}" ${live(r)?`data-drag="${r.id}"`:''} data-act="detail" data-id="${r.id}" title="${esc(label(r))}" style="${g?`--g:${g.c};`:''}left:${pc(s)}%;width:${(e-s)/L*100}%">${live(r)?'<span class="handle" aria-hidden="true">⠿</span>':''}<span><b>${mark(r)}${esc(label(r))} ${r.party}名</b><br>${hm(s)}〜${hm(e)}${g?`　${esc(names(r))}`:''}</span></div>`}).join('')}</div></div>`).join('')+'</div>';
+    return(live(r)?`<div class="cln" style="left:${pc(e)}%;width:${S.set.clean/L*100}%">片付け</div>`:'')+`<div class="blk ${r.status} ${bad?'clash':''} ${g?'grp':''} ${at(i-1)?'up':''} ${at(i+1)?'dn':''}" ${live(r)?`data-drag="${r.id}"`:''} data-act="detail" data-id="${r.id}" title="${esc(label(r))}" style="${g?`--g:${g.c};`:''}left:${pc(s)}%;width:${(e-s)/L*100}%">${live(r)?'<span class="handle" aria-hidden="true">⠿</span>':''}${g?mark(r).replace('style="',`style="left:${ln.find(l=>l.r===r).at-17}px;`):''}<span class="tx" style="left:${live(r)||g?textAt(r,i)-(g?8:1):7}px"><b>${esc(label(r))} ${r.party}名</b><br>${hm(s)}〜${hm(e)}${g?`　${esc(names(r))}`:''}</span></div>`}).join('')}</div></div>`).join('')+lines+'</div>';
 }
 /* 時間表を開いたとき、今の時刻（ほかの日は最初の予約）を見える位置に出す */
 function showNow(){
@@ -855,7 +867,7 @@ function openHelp(){
     ['予約を席に入れる',['予約表の「⠿」を押さえて、席までスライドする。もう席がある組は「移す」か「足す」を選べる','または、予約を押して、使う席をすべて選び「確定」を押す。2卓以上もまとめて選べる']],
     ['名前の入力',['ひらがなで打てば、自動でカタカナになる。漢字に変換しなくてよい','漢字で入れた名前は、そのまま残る']],
     ['席を外す（席未定に戻す）',['席の「⠿」を押さえて、予約表までスライドする','または、予約を押して「席を外す」を押す','予約の入力中は、選んだ席をもう一度押すか「すべて外す」を押す']],
-    ['2卓以上を使う組',['座席図では、同じ組の席に同じ色と印（★◆＄♪など20種類）が付き、線でつながる','予約表と時間表にも同じ印が出る。「11〜15」は11から15まで全部という意味','席を増やすときは、予約を押して「席を足す」、足す席を押して「確定」']],
+    ['2卓以上を使う組',['座席図では、同じ組の席に同じ色と印（★◆＄♪など20種類）が付き、線でつながる','予約表と時間表にも同じ印が出て、時間表では同じ印どうしが線でつながる。「11〜15」は11から15まで全部という意味','席を増やすときは、予約を押して「席を足す」、足す席を押して「確定」']],
     ['急に席を変える',['予約を押して「席を移動」、移る席をすべて選んで「確定」を押す。確定するまで変わらない','1卓だけなら、席の「⠿」を押さえて新しい席までスライドでもよい','来店中のお客様も同じように移せる','移動先が埋まっていたら「席を入れ替える」を選べる','つなげた席は、動かした1卓だけが移る']],
     ['時間表で変える',['「⠿」を押さえて、上下で席、左右で時間を変える（15分単位）','来店中のお客様は席だけ変えられる','5分単位で変えるときは、予約を押して「詳細」→「変更」から選ぶ']],
     ['席が空く時間の計算',['1組は滞在120分＋片付け30分で計算する。17:00の予約なら、次は19:30から','それより早く入れると確認が出る。早めに空きそうなら「重なったまま」で入れられる','席を選ぶボタンの「19:30〜」は、その席が次に使える時間']],
