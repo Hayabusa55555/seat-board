@@ -71,7 +71,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(410px,37%) 1f
 
 #floor{position:relative;margin:8px;--ch:29px;min-height:200px}
 .links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.links line{stroke-width:12px;vector-effect:non-scaling-stroke}
-.gm{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:4px;background:var(--g);color:#fff;font-size:12px;line-height:1;margin-right:4px;vertical-align:1px}
+.gm{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:4px;background:var(--g);color:#fff;font-size:14px;font-weight:700;overflow:hidden;line-height:1;margin-right:4px;vertical-align:1px}
 .who .gm{width:16px;height:16px;margin:1px 4px 1px 0;border-radius:3px;background:#fff;color:var(--g)}
 .next .gm{width:15px;height:15px;font-size:10px;margin:0 0 0 3px}
 .tbl.grp .tin{border:4px solid var(--g);padding:2px 6px}
@@ -354,7 +354,7 @@ function names(r){
   put();return out.join('+');
 }
 /* 2卓以上を使う組に、組ごとの色と印を付ける */
-const GC=[['#7b3fb5','★︎'],['#c22a78','◆︎'],['#7a4a1e','▲︎'],['#4a6b00','●︎'],['#2f3fa8','■︎'],['#4b5157','♣︎'],['#a0369c','♥︎'],['#00708c','♠︎'],['#b34700','花'],['#1668d6','月'],['#8c1c3f','梅'],['#14803c','竹'],['#806600','光'],['#0b3a53','海'],['#7466c4','鳥'],['#3b2a20','松'],['#50788c','雪'],['#1f4d1a','森'],['#b84a62','桜'],['#8a6a5a','山']]; // 記号は絵文字にならないよう文字として指定
+const GC=[['#7b3fb5','★︎'],['#c22a78','◆︎'],['#7a4a1e','▲︎'],['#4a6b00','●︎'],['#2f3fa8','■︎'],['#4b5157','♣︎'],['#a0369c','♥︎'],['#00708c','♠︎'],['#b34700','＄'],['#1668d6','＃'],['#8c1c3f','♪︎'],['#14803c','＋'],['#806600','￥'],['#0b3a53','＠'],['#7466c4','∞︎'],['#3b2a20','％'],['#50788c','＆'],['#1f4d1a','※'],['#b84a62','Ω'],['#8a6a5a','〒']]; // 記号は絵文字にならないよう文字として指定
 let groups=new Map();
 function setGroups(){
   const day=S.res.filter(r=>r.date===date),used=GC.map(()=>0);groups=new Map();
@@ -835,7 +835,7 @@ function openHelp(){
   const h=[
     ['予約を席に入れる',['予約表の「⠿」を押さえて、席までスライドする。もう席がある組は「移す」か「足す」を選べる','または、予約を押して、使う席をすべて選び「確定」を押す。2卓以上もまとめて選べる']],
     ['席を外す（席未定に戻す）',['席の「⠿」を押さえて、予約表までスライドする','または、予約を押して「席を外す」を押す','予約の入力中は、選んだ席をもう一度押すか「すべて外す」を押す']],
-    ['2卓以上を使う組',['座席図では、同じ組の席に同じ色と印（★◆や花・月など20種類）が付き、線でつながる','予約表と時間表にも同じ印が出る。「11〜15」は11から15まで全部という意味','席を増やすときは、予約を押して「席を足す」、足す席を押して「確定」']],
+    ['2卓以上を使う組',['座席図では、同じ組の席に同じ色と印（★◆＄♪など20種類）が付き、線でつながる','予約表と時間表にも同じ印が出る。「11〜15」は11から15まで全部という意味','席を増やすときは、予約を押して「席を足す」、足す席を押して「確定」']],
     ['急に席を変える',['予約を押して「席を移動」、移る席をすべて選んで「確定」を押す。確定するまで変わらない','1卓だけなら、席の「⠿」を押さえて新しい席までスライドでもよい','来店中のお客様も同じように移せる','移動先が埋まっていたら「席を入れ替える」を選べる','つなげた席は、動かした1卓だけが移る']],
     ['時間表で変える',['「⠿」を押さえて、上下で席、左右で時間を変える（15分単位）','来店中のお客様は席だけ変えられる','5分単位で変えるときは、予約を押して「詳細」→「変更」から選ぶ']],
     ['席が空く時間の計算',['1組は滞在120分＋片付け30分で計算する。17:00の予約なら、次は19:30から','それより早く入れると確認が出る。早めに空きそうなら「重なったまま」で入れられる','席を選ぶボタンの「19:30〜」は、その席が次に使える時間']],
