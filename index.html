@@ -717,14 +717,14 @@ function openForm(r,walkin,tid){
     <div class="f stay">席を使う時間<output id="stay"></output></div>
     <div class="when">${walkin&&!r?'':`<div class="pickrow"><label class="f">時間<input name="time" type="text" inputmode="numeric" maxlength="6" autocomplete="off" required value="${hm(form.time)}"></label>${wheelHtml('wh',form.hours.map(h=>h+'時'))}${wheelHtml('wm',MINS.map(m=>String(m).padStart(2,'0')+'分'))}</div>`}
     <div class="pickrow"><label class="f">人数<input name="party" type="number" inputmode="numeric" min="1" max="200" required value="${r?.party||2}"></label>${wheelHtml('wheel',Array.from({length:WHEEL},(_,i)=>i+1+'名'))}</div></div>
-    <label class="f">名前<input name="name" maxlength="40" value="${esc(r?.name)}" autocomplete="off"></label>
+    <label class="f">名前<input name="name" maxlength="40" value="${esc(r?.name)}" placeholder="たなか → タナカ" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>
     <label class="f">電話番号（任意）<input name="phone" type="tel" maxlength="20" value="${esc(r?.phone)}" autocomplete="off"></label>
     <label class="f wide">コース（任意）<input name="course" maxlength="40" list="courses" value="${esc(r?.course)}" autocomplete="off"></label>
     <label class="f wide">メモ（誕生日、アレルギー、子ども用いすなど）<textarea name="note" maxlength="300">${esc(r?.note)}</textarea></label></div>
     <datalist id="courses">${[...new Set(S.res.map(x=>x.course).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
     <div id="avail"></div>
     <div class="acts">${walkin&&!r?`<button class="primary" value="seat">席に案内する</button><button value="wait">待ちに入れる</button>`:'<button class="primary" value="save">保存</button>'}<button type="button" class="push" data-act="close">やめる</button></div></form>`);
-  setupWheels();renderAvail();
+  setupWheels();setupName();renderAvail();
 }
 /* 人数と時間は、手入力でも、回しても選べる。手入力中は回転側が値を書き換えない */
 const WHEEL=60,WH=36,MINS=Array.from({length:12},(_,i)=>i*5);
@@ -755,10 +755,18 @@ function setupWheels(){
   }
   syncWheels=()=>{goP();goT()};syncWheels();
 }
+/* 名前は、ひらがなで打てばカタカナにする。漢字が入っている名前はそのまま残す */
+const toKata=v=>/[\u3400-\u9fff々]/.test(v)?v:v.replace(/[ｦ-ﾟ]+/g,x=>x.normalize('NFKC')).replace(/[ぁ-ゖゝゞ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96));
+function setupName(){
+  const el=$('#resForm').elements.name;
+  const fix=()=>{const v=toKata(el.value);if(v===el.value)return;const at=el.selectionStart,on=document.activeElement===el,d=v.length-el.value.length;el.value=v;if(on)el.setSelectionRange(at+d,at+d)};
+  el.addEventListener('input',e=>{if(!e.isComposing)fix()}); // 変換の途中で書き換えると入力が壊れるので、確定してから直す
+  el.addEventListener('compositionend',()=>setTimeout(fix));el.addEventListener('blur',fix);
+}
 function readForm(){
   const f=new FormData($('#resForm')),w=!f.has('date');
   return{date:w?today():f.get('date'),time:w?nowMin():form.time,party:Number(f.get('party'))||1,dur:form.dur,
-    name:f.get('name').trim(),phone:f.get('phone').trim(),course:f.get('course').trim(),note:f.get('note').trim()};
+    name:toKata(f.get('name')).trim(),phone:f.get('phone').trim(),course:f.get('course').trim(),note:f.get('note').trim()};
 }
 function formSpan(v){const o=form.id&&get(form.id);if(o?.status==='seated')return[o.seatedAt,o.seatedAt+v.dur*MIN];const s=base(v.date)+v.time*MIN;return[s,s+v.dur*MIN]}
 function renderAvail(){
@@ -845,6 +853,7 @@ function openSettings(){
 function openHelp(){
   const h=[
     ['予約を席に入れる',['予約表の「⠿」を押さえて、席までスライドする。もう席がある組は「移す」か「足す」を選べる','または、予約を押して、使う席をすべて選び「確定」を押す。2卓以上もまとめて選べる']],
+    ['名前の入力',['ひらがなで打てば、自動でカタカナになる。漢字に変換しなくてよい','漢字で入れた名前は、そのまま残る']],
     ['席を外す（席未定に戻す）',['席の「⠿」を押さえて、予約表までスライドする','または、予約を押して「席を外す」を押す','予約の入力中は、選んだ席をもう一度押すか「すべて外す」を押す']],
     ['2卓以上を使う組',['座席図では、同じ組の席に同じ色と印（★◆＄♪など20種類）が付き、線でつながる','予約表と時間表にも同じ印が出る。「11〜15」は11から15まで全部という意味','席を増やすときは、予約を押して「席を足す」、足す席を押して「確定」']],
     ['急に席を変える',['予約を押して「席を移動」、移る席をすべて選んで「確定」を押す。確定するまで変わらない','1卓だけなら、席の「⠿」を押さえて新しい席までスライドでもよい','来店中のお客様も同じように移せる','移動先が埋まっていたら「席を入れ替える」を選べる','つなげた席は、動かした1卓だけが移る']],
