@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>予約・座席ボード</title>
+<meta name="claude:search" content="飲食店の予約表と座席図のアプリ。予約を席へスライドして割り当て、滞在時間、ラストオーダー、時間表、売上を管理する。予約台帳、テーブル管理、席割り。">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#22292c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --ground:#e9ecec; --panel:#fff; --ink:#1d2326; --sub:#5b666b; --line:#cfd6d8;
+  --char:#22292c; --teal:#0b6b63; --teal-bg:#d9efeb; --amber:#8a5200; --amber-bg:#ffe6b8;
+  --red:#b3261e; --red-bg:#ffdcd7; --blue:#23558f; --blue-bg:#dfeafa;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{color-scheme:light;font:15px/1.45 "BIZ UDPGothic","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:var(--ground);
+  display:flex;flex-direction:column;height:100dvh;font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:40px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--sub)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700}
+button.danger{color:var(--red)}
+:focus-visible{outline:3px solid #4a90d9;outline-offset:1px}
+[hidden]{display:none!important}
+
+header{background:var(--char);color:#fff;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 14px}
+header button{background:#364045;border-color:#4a565b;color:#fff}
+header button.primary{background:#fff;color:var(--char);border-color:#fff}
+header input[type=date]{background:#fff;color:var(--ink);border:0;border-radius:6px;height:40px;padding:0 8px}
+.dates{display:flex;gap:4px;align-items:center}
+.clock{font-size:24px;font-weight:700}
+.push{margin-left:auto}
+.kpis{display:flex;gap:4px 26px;flex-wrap:wrap;background:#fff;border-bottom:1px solid var(--line);padding:8px 14px}
+.kpis div{white-space:nowrap}
+.kpis span{color:var(--sub);font-size:13px;margin-right:6px}
+.kpis b{font-size:18px}
+#alerts{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:8px 14px 0}
+#alerts:empty{display:none}
+.alert{display:flex;align-items:center;gap:8px;flex:none;padding:2px 4px 2px 12px;border-radius:6px;background:var(--amber-bg);color:#4c2e00;font-size:14px}
+.alert.red{background:var(--red-bg);color:#6d120c}
+.alert button{min-height:36px;padding:2px 10px;border-color:transparent}
+
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(410px,37%) 1fr;gap:10px;padding:10px 14px}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;min-height:0;min-width:0}
+.bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px;border-bottom:1px solid var(--line)}
+.seg button{border-color:transparent;padding:6px 10px;background:transparent}
+.seg button[aria-pressed=true]{background:var(--char);color:#fff}
+.scroll{flex:1;min-height:0;overflow:auto;position:relative}
+.row{display:grid;grid-template-columns:34px 52px 1fr 48px 74px 72px;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:6px 8px 6px 2px;cursor:pointer;min-height:54px}
+.row.head{position:sticky;top:0;background:#f5f7f7;color:var(--sub);font-size:12px;min-height:0;cursor:default;z-index:2}
+.row:not(.head):hover{background:#f5f8f8}
+.row.sel{background:var(--blue-bg)!important;box-shadow:inset 4px 0 var(--blue)}
+.row.end{color:var(--sub)}
+.row>*{min-width:0}
+.row .nm b,.row .nm small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row small{color:var(--sub);font-size:12px}
+.row .t{font-weight:700;font-size:16px}
+.handle{touch-action:none;cursor:grab;display:grid;place-items:center;align-self:stretch;min-width:32px;color:var(--sub);user-select:none;font-size:18px}
+.tag{font-size:12px;padding:3px 6px;border-radius:4px;background:#e8ecee;text-align:center;white-space:nowrap}
+.tag.seated{background:var(--teal-bg);color:#074f49}.tag.booked{background:var(--blue-bg);color:#173f70}
+.tag.wait{background:var(--amber-bg);color:#5e3800}.tag.noshow{background:var(--red-bg);color:#7d1710}
+.none{color:var(--red);font-size:13px;font-weight:700}
+.empty{padding:36px 20px;text-align:center;color:var(--sub)}
+.empty button{margin:12px 4px 0;color:var(--ink)}
+
+#floor{position:relative;margin:8px;--ch:27px;min-height:200px}
+#floor.editing{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:calc(100%/23) var(--ch)}
+.tbl{position:absolute;padding:4px}
+.tin{height:100%;border:2px solid var(--line);border-radius:8px;background:#f8fafa;padding:4px 8px;overflow:hidden;position:relative;cursor:pointer;line-height:1.3}
+.tin .top{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.tin .top b{font-size:17px}
+.tin .big{font-size:18px;font-weight:700;margin-left:auto}
+.tin .who{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tin .sub{font-size:12px;color:var(--sub);white-space:nowrap}
+.tin .next{color:var(--blue);font-weight:700}
+.tin .handle{position:relative;min-width:16px;align-self:center}
+.tin .handle::after{content:"";position:absolute;inset:-12px -10px}
+.tin .burn{position:absolute;left:0;bottom:0;height:4px;background:var(--teal)}
+.s-booked .tin{border-color:#8fb0d8;background:#f1f6fd}
+.s-seated .tin{border-color:var(--teal);background:var(--teal-bg)}
+.s-lo .tin{border-color:#c27a0a;background:var(--amber-bg)}.s-lo .burn{background:#c27a0a}
+.s-over .tin{border-color:var(--red);background:var(--red-bg)}.s-over .burn{background:var(--red)}
+.fit-ok .tin,.tl.fit-ok{box-shadow:0 0 0 3px #19a08f;opacity:1}
+.fit-small .tin,.tl.fit-small{box-shadow:0 0 0 3px #d99a2b}
+.fit-ng{opacity:.4}
+.over .tin,.tl.over{outline:4px solid var(--ink);outline-offset:-2px;opacity:1}
+.legend{font-size:12px;color:var(--sub);display:flex;gap:12px;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+#selbar{background:var(--blue-bg);padding:8px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+#ghost{position:fixed;z-index:99;pointer-events:none;background:var(--char);color:#fff;border-radius:8px;padding:10px 14px;font-weight:700;box-shadow:0 8px 24px #0005;transform:translate(-50%,-120%);white-space:nowrap}
+body.dragging{user-select:none;cursor:grabbing}
+
+#time{min-width:900px}
+.tl{display:grid;grid-template-columns:92px 1fr;border-bottom:1px solid var(--line);height:52px}
+.tl .lab{padding:6px 10px;border-right:1px solid var(--line);background:#fff;position:sticky;left:0;z-index:3;white-space:nowrap}
+.tl .lab small{color:var(--sub);display:block;line-height:1}
+.tl .track{position:relative;overflow:hidden}
+.tl.head{height:30px;position:sticky;top:0;z-index:4;background:#fff;font-size:12px;color:var(--sub)}
+.hr{position:absolute;top:0;bottom:0;border-left:1px solid #e3e8e9;padding-left:3px}
+.nowline{position:absolute;top:0;bottom:0;border-left:2px solid var(--red);z-index:2}
+.blk{position:absolute;top:5px;bottom:5px;border-radius:5px;background:var(--blue-bg);border:1px solid #8fb0d8;padding:2px 7px;font-size:12px;overflow:hidden;white-space:nowrap;cursor:grab;line-height:1.35}
+.blk.seated{background:var(--teal-bg);border-color:var(--teal)}.blk.done{background:#e8ecee;border-color:var(--line);color:var(--sub)}
+.blk.clash{border:2px solid var(--red)}
+
+.rec{width:100%;border-collapse:collapse}
+.rec th,.rec td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.rec th:first-child,.rec td:first-child{text-align:left}
+.rec th{color:var(--sub);font-weight:400;font-size:13px}
+
+dialog{border:0;border-radius:10px;padding:0;width:min(560px,calc(100vw - 20px));max-height:92dvh;color:var(--ink);box-shadow:0 16px 60px #0006}
+dialog::backdrop{background:#11181b99}
+dialog form,dialog .in{padding:18px}
+dialog h2{margin:0 0 12px;font-size:19px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fields .wide{grid-column:1/-1}
+label.f{display:block;font-size:13px;color:var(--sub)}
+label.f input,label.f select,label.f textarea{display:block;width:100%;height:44px;margin-top:3px;border:1px solid #9aa6aa;border-radius:6px;padding:6px 10px;font-size:16px;color:var(--ink);background:#fff}
+label.f textarea{height:62px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.acts .push{margin-left:auto}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chips button{min-width:64px;padding:4px 10px;line-height:1.2}
+.chips small{display:block;font-size:11px}
+.chips button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.chips button.busy{background:#eceff0;color:var(--sub);text-decoration:line-through}
+.info{background:#f1f4f4;border-radius:6px;padding:9px 12px;margin-top:8px;font-size:14px}
+.info.bad{background:var(--red-bg)}
+dl{display:grid;grid-template-columns:90px 1fr;gap:6px 10px;margin:0}
+dt{color:var(--sub);font-size:13px}dd{margin:0;overflow-wrap:anywhere}
+#toast{position:fixed;inset:auto auto 20px 50%;margin:0;border:0;transform:translateX(-50%);background:var(--char);color:#fff;border-radius:8px;padding:8px 10px 8px 16px;gap:12px;align-items:center;width:max-content;max-width:94vw}
+#toast:popover-open{display:flex}
+#toast button{min-height:36px;color:var(--ink)}
+
+@media(max-width:860px){
+  main{grid-template-columns:1fr;grid-template-rows:minmax(150px,42%) 1fr;padding:6px;gap:6px}
+  header{padding:6px 8px;gap:6px}.clock{display:none}.dates{flex:1 1 100%}.dates input{flex:1;min-width:0}header>button{flex:1;margin:0;padding:6px 8px}
+  .kpis,.bar{scrollbar-width:none}
+  .kpis{flex-wrap:nowrap;overflow-x:auto;padding:4px 10px;gap:16px}.kpis b{font-size:16px}
+  .bar{padding:4px;flex-wrap:nowrap;overflow-x:auto}.legend{display:none}
+  .row{grid-template-columns:30px 52px 1fr 38px 62px;gap:4px}.row>:last-child{display:none}.row.seated{box-shadow:inset 4px 0 var(--teal)}
+  #floor{margin:2px;--ch:28px}.tbl{padding:1px}.tin{padding:2px 4px}
+  .tin .top{flex-wrap:wrap;gap:0 4px;justify-content:space-between}.tin .top b{font-size:15px}.tin .big{order:3;flex:0 0 100%;margin:0;font-size:15px;line-height:1.15}
+  .tin .who{font-size:12px}.tin .sub{font-size:11px;line-height:1.2;white-space:normal}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="dates">
+    <button data-act="day" data-d="-1" aria-label="前の日">◀</button>
+    <input type="date" id="date" aria-label="表示する日">
+    <button data-act="day" data-d="1" aria-label="次の日">▶</button>
+    <button data-act="today">今日</button>
+  </div>
+  <div class="clock" id="clock"></div>
+  <button class="primary push" data-act="new">＋ 予約を追加</button>
+  <button data-act="walkin">予約なし来店</button>
+  <button data-act="settings">設定</button>
+</header>
+<div class="kpis" id="kpis"></div>
+<div id="alerts" role="status"></div>
+<main>
+  <section class="pane" id="listPane" aria-label="予約表">
+    <div class="bar seg" id="filters"></div>
+    <div class="scroll" id="list"></div>
+  </section>
+  <section class="pane" aria-label="座席">
+    <div class="bar"><div class="seg" id="views" style="display:flex"></div><span class="push"></span>
+      <button data-act="auto" id="autoBtn">未定の席を自動で割り当て</button>
+      <button data-act="addTable" id="addTableBtn">＋ 席を追加</button>
+      <button data-act="edit" id="editBtn"></button></div>
+    <div id="selbar" hidden></div>
+    <div class="scroll" id="board"></div>
+    <div class="bar legend" id="legend" style="border:0;border-top:1px solid var(--line)">
+      <span><i style="background:#f8fafa;border:1px solid #9aa"></i>空き</span><span><i style="background:#8fb0d8"></i>予約あり</span>
+      <span><i style="background:var(--teal)"></i>来店中</span><span><i style="background:#c27a0a"></i>ラストオーダー</span><span><i style="background:var(--red)"></i>時間超過</span>
+    </div>
+  </section>
+</main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" popover="manual"></div>
+
+<script>
+'use strict';
+const KEY='seatboard-v1', MIN=60000, DAYCUT=5; // 朝5時までは前日の営業として扱う
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const yen=n=>'¥'+Math.round(n).toLocaleString('ja-JP');
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today=()=>ymd(new Date(Date.now()-DAYCUT*60*MIN));
+const base=d=>new Date(d+'T00:00').getTime();
+const hm=m=>`${Math.floor(m/60)}:${String(Math.floor(m%60)).padStart(2,'0')}`;
+const toInput=m=>`${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
+const fromInput=v=>{const[a,b]=v.split(':').map(Number);return(a<DAYCUT?a+24:a)*60+b};
+const nowMin=()=>Math.floor((Date.now()-base(today()))/MIN);
+const mins=ms=>Math.max(0,Math.floor(ms/MIN));
+
+/* 座席表.xlsx の配置。[番号, 横位置, 縦位置, 高さ]、横は23マス */
+const COLS=23,LAYOUT=[[11,0,24,4],[12,0,19,4],[13,0,15,4],[15,0,10,4],[16,0,5,4],[17,0,0,4],[21,5,10,3],[22,5,6,3],[23,5,1,3],[25,10,10,3],[26,10,6,3],[27,10,1,3],
+  [31,14,10,3],[32,14,6,3],[33,14,1,3],[35,19,10,4],[36,19,6,4],[37,19,3,3],[38,19,0,3]];
+const CAP=4; // 定員は座席表にないため仮の値
+const byName=(a,b)=>a.name.localeCompare(b.name,'ja',{numeric:true});
+function defaults(){
+  return{grid:COLS,tables:LAYOUT.map(([n,x,y,h])=>({id:'s'+n,name:String(n),cap:CAP,tmp:true,x,y,w:4,h})),res:[],targets:{},set:{dur:120,lo:30,call:45,clean:10,open:11,close:24,spend:0}};
+}
+/* 以前の12マスの配置で保存したデータを今の配置に直す */
+function migrate(d){
+  if(d.grid===COLS)return d;
+  const q=v=>Math.floor(v*COLS/12);
+  d.tables=d.res.some(r=>r.tables.length)?d.tables.map(t=>({...t,x:q(t.x),w:q(t.w),y:t.y*2,h:t.h*2})):defaults().tables;
+  d.grid=COLS;return d;
+}
+const rowsOf=()=>Math.max(8,...S.tables.map(t=>t.y+t.h))+(editing?4:0);
+const ONLINE=!!window.claude?.use; // 公開ページでは端末間で同期、ファイルを直接開いたときはこのブラウザに保存
+let S;
+try{const d=!ONLINE&&JSON.parse(localStorage.getItem(KEY));S=d?migrate(d):defaults()}catch(e){S=defaults()}
+let date=today(),filter='all',view='floor',sel=null,editing=false,drag=null,undo=[],toastT;
+
+function save(){if(ONLINE)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('保存できませんでした。設定からバックアップを保存してください')}}
+/* データは予約1件、席1つごとに別々に保存し、変わった分だけ送る */
+function docs(){
+  const m=new Map();
+  for(const r of S.res)m.set('res/'+r.id,JSON.stringify(r));
+  for(const t of S.tables)m.set('tables/'+t.id,JSON.stringify(t));
+  m.set('config/main',JSON.stringify({set:S.set,targets:S.targets}));return m;
+}
+function put(path,json){
+  const v=json&&JSON.parse(json),[c,id]=path.split('/');
+  if(c==='config'){if(v){S.set={...defaults().set,...v.set};S.targets=v.targets||{}}return}
+  const i=S[c].findIndex(x=>x.id===id);
+  if(!v){if(i>=0)S[c].splice(i,1)}else if(i>=0)S[c][i]=v;else S[c].push(v);
+}
+function change(fn,msg){
+  if(ONLINE&&!sync.ready)return toast('データを読み込んでいます。少し待ってからもう一度操作してください');
+  const a=docs();fn();const b=docs(),d=[];
+  for(const k of new Set([...a.keys(),...b.keys()]))if(a.get(k)!==b.get(k))d.push([k,a.get(k)||null,b.get(k)||null]);
+  if(d.length){undo.push(d);if(undo.length>20)undo.shift()}
+  save();send(b);render();if(msg)toast(msg,true);
+}
+function undoLast(){
+  const d=undo.pop();hideToast();if(!d)return;
+  const now=docs();let skip=0;
+  for(const[k,before,after]of d)if(canon(JSON.parse(now.get(k)||null))===canon(JSON.parse(after)))put(k,before);else skip++;
+  save();send(docs());render();if(skip)toast('ほかの端末で変更された分は、元に戻していません');
+}
+const sync={db:null,ready:false,server:{res:null,tables:null,config:null},pending:new Map(),busy:false,err:'',slow:false};
+const canon=v=>v&&typeof v==='object'?Array.isArray(v)?'['+v.map(canon)+']':'{'+Object.keys(v).sort().map(k=>k+':'+canon(v[k]))+'}':JSON.stringify(v);
+function send(now){
+  if(!ONLINE)return;
+  for(const c in sync.server){
+    const sv=sync.server[c];
+    for(const[k,j]of now)if(k.startsWith(c+'/')){const id=k.slice(c.length+1),v=JSON.parse(j),cur=sync.pending.has(k)?sync.pending.get(k):sv.get(id);if(!cur||canon(cur)!==canon(v))sync.pending.set(k,v)}
+    for(const id of sv.keys())if(!now.has(c+'/'+id)&&c!=='config')sync.pending.set(c+'/'+id,null);
+  }
+  pump();
+}
+async function pump(){
+  if(sync.busy)return;sync.busy=true;
+  while(sync.pending.size){
+    const rs=await Promise.all([...sync.pending].slice(0,5).map(async([k,v])=>{
+      try{const d=sync.db.doc(k);v?await d.set(v):await d.delete();
+        const[c,id]=k.split('/');v?sync.server[c].set(id,v):sync.server[c].delete(id);
+        if(sync.pending.get(k)===v)sync.pending.delete(k)}
+      catch(e){return e?.code||'unavailable'}
+    }));
+    const bad=rs.find(Boolean);
+    if(bad){
+      const stop=['invalid_argument','quota_exceeded','revoked','not_granted','capability_disabled','capability_removed'].includes(bad);
+      sync.err=stop?'保存できません。設定からバックアップを保存し、ページを開き直してください':`通信できません。未保存 ${sync.pending.size}件（画面を閉じないでください）`;renderAlerts();
+      if(stop)break;await new Promise(r=>setTimeout(r,4000));
+    }else if(sync.err){sync.err='';renderAlerts()}
+  }
+  sync.busy=false;
+}
+function pull(){
+  const all=c=>{const m=new Map(sync.server[c]);for(const[k,v]of sync.pending)if(k.startsWith(c+'/')){const id=k.slice(c.length+1);v?m.set(id,v):m.delete(id)}return[...m.values()].map(x=>JSON.parse(JSON.stringify(x)))};
+  S.res=all('res');const t=all('tables');
+  S.tables=(t.length?t:defaults().tables).sort(byName);
+  const c=all('config')[0];if(c)put('config/main',JSON.stringify(c));
+  render();
+}
+async function connect(){
+  const timer=setTimeout(()=>{sync.slow=true;render()},10000),ok=new Set();
+  sync.db=await claude.use('db');
+  if(!sync.db){clearTimeout(timer);sync.err='データを開けません。Claudeにログインしているか確認してください';return render()}
+  const from=ymd(new Date(Date.now()-62*864e5)); // 直近2か月分だけ読み込む
+  for(const c of['res','tables','config']){
+    const q=sync.db.collection(c);
+    (c==='res'?q.where('date','>=',from):q).onSnapshot(snap=>{
+      sync.server[c]=new Map(snap.docs.map(d=>[d.id,d.data()]));
+      if(!snap.metadata.fromCache)ok.add(c);
+      if(ok.size===3&&!sync.ready){sync.ready=true;sync.slow=false;clearTimeout(timer);pull();restoreForm()}
+      else if(Object.values(sync.server).every(Boolean))pull();
+    },()=>{clearTimeout(timer);sync.err='データとの接続が切れました。ページを開き直してください';render()});
+  }
+}
+function toast(m,u){const t=$('#toast');t.innerHTML=`<span>${esc(m)}</span>${u?'<button data-act="undo">元に戻す</button>':''}`;if(t.matches(':popover-open'))t.hidePopover();t.showPopover();clearTimeout(toastT);toastT=setTimeout(hideToast,u?7000:4500)}
+const hideToast=()=>{const t=$('#toast');if(t.matches(':popover-open'))t.hidePopover()};
+const get=id=>S.res.find(r=>r.id===id);
+const tab=id=>S.tables.find(t=>t.id===id);
+const names=r=>r.tables.map(i=>tab(i)?.name).filter(Boolean).join('+');
+const cap=ids=>ids.reduce((a,i)=>a+(tab(i)?.cap||0),0);
+const live=r=>r.status==='booked'||r.status==='seated';
+const onDay=(d=date)=>S.res.filter(r=>r.date===d).sort((a,b)=>a.time-b.time);
+const label=r=>r.name||(r.walkin?'予約なし':'名前なし');
+
+/* 使用時間帯（ミリ秒）。来店中は実際の着席時刻から計算する */
+function span(r){
+  if(r.status==='seated')return[r.seatedAt,Math.max(r.seatedAt+r.dur*MIN,r.date===today()?Date.now():0)];
+  if(r.status==='done')return[r.seatedAt,r.leftAt];
+  const s=base(r.date)+r.time*MIN;return[s,s+r.dur*MIN];
+}
+function clashes(tid,s,e,ex,d){
+  const c=S.set.clean*MIN;
+  return S.res.filter(r=>r.id!==ex&&r.date===d&&live(r)&&r.tables.includes(tid)&&(([a,b])=>s<b+c&&a<e+c)(span(r)));
+}
+function free(s,e,ex,d){return S.tables.filter(t=>!clashes(t.id,s,e,ex,d).length)}
+/* 人数に対して無駄の少ない席を選ぶ。入らなければ近い席をつなげる */
+function suggest(p,s,e,ex,d){
+  const busy=t=>S.res.some(r=>r.id!==ex&&r.date===d&&r.status==='seated'&&r.tables.includes(t.id))?1:0; // 使用中の席は後回し
+  const f=free(s,e,ex,d),one=f.filter(t=>t.cap>=p).sort((a,b)=>busy(a)-busy(b)||a.cap-b.cap)[0];
+  if(one)return[one.id];
+  const dist=(a,b)=>Math.abs(a.x+a.w/2-b.x-b.w/2)+Math.abs(a.y+a.h/2-b.y-b.h/2);
+  let best=null;
+  for(const t of f){
+    const set=[t];let c=t.cap,cost=busy(t)*50;
+    for(const o of f.filter(o=>o!==t).sort((a,b)=>dist(t,a)-dist(t,b))){if(c>=p)break;set.push(o);c+=o.cap;cost+=dist(t,o)+busy(o)*50}
+    if(c>=p){const score=set.length*100+(c-p)*3+cost;if(!best||score<best.score)best={score,ids:set.map(x=>x.id)}}
+  }
+  return best&&best.ids;
+}
+function nearTimes(p,time,dur,ex,d){
+  const out=[];
+  for(let k=1;k<=12&&out.length<3;k++)for(const m of[time-k*15,time+k*15]){
+    if(m<S.set.open*60||m+dur>S.set.close*60||(d===today()&&m<nowMin()))continue;
+    const s=base(d)+m*MIN;if(suggest(p,s,s+dur*MIN,ex,d))out.push(m);
+  }
+  return out.slice(0,3).sort((a,b)=>a-b);
+}
+
+/* ---------- 表示 ---------- */
+function render(){
+  if(drag&&drag.on)return;
+  if(sel&&!get(sel))sel=null;
+  $('#date').value=date;
+  $('#clock').textContent=hm(nowMin()%1440);
+  if(ONLINE&&!sync.ready&&!Object.values(sync.server).every(Boolean)){
+    renderAlerts();$('#board').innerHTML=`<div class="empty">${sync.err?'':sync.slow?'まだつながりません。通信状態を確認してください。':'予約を読み込んでいます…'}</div>`;return;
+  }
+  renderKpi();renderAlerts();renderList();renderBoard();
+}
+function stats(d){
+  const rs=onDay(d),done=rs.filter(r=>r.status==='done'),paid=done.filter(r=>r.sales>0),sum=(a,f)=>a.reduce((x,r)=>x+f(r),0);
+  const sales=sum(paid,r=>r.sales),pg=sum(paid,r=>r.party);
+  return{rs,done,sales,avg:pg?sales/pg:0,guests:sum(rs.filter(r=>r.status==='done'||r.status==='seated'),r=>r.party),
+    seated:rs.filter(r=>r.status==='seated'),booked:rs.filter(r=>r.status==='booked'),
+    unpaid:sum(rs.filter(live),r=>r.party),stay:done.length?sum(done,r=>(r.leftAt-r.seatedAt)/MIN)/done.length:0,sum};
+}
+function renderKpi(){
+  const k=stats(date),tg=S.targets[date]||0,spend=k.avg||S.set.spend;
+  const used=new Set(k.seated.flatMap(r=>r.tables)).size;
+  const it=(a,b)=>`<div><span>${a}</span><b>${b}</b></div>`;
+  $('#kpis').innerHTML=it('売上',yen(k.sales)+(tg?` / ${yen(tg)}`:''))
+    +(tg?it('目標まで',k.sales>=tg?'達成':yen(tg-k.sales)):'')
+    +it('客単価',k.avg?yen(k.avg):'—')
+    +it('売上見込み',spend?yen(k.sales+k.unpaid*spend):'—')
+    +it('来店',k.guests+'名')
+    +it('これから',`${k.booked.length}組 ${k.sum(k.booked,r=>r.party)}名`)
+    +it('使用中の席',`${used}/${S.tables.length}`);
+}
+function alertList(){
+  if(date!==today())return[];
+  const now=Date.now(),out=[];
+  for(const r of onDay()){
+    const n=`${names(r)||'席未定'} ${label(r)}`;
+    if(r.status==='seated'){
+      const left=Math.ceil((r.seatedAt+r.dur*MIN-now)/MIN),el=mins(now-r.seatedAt);
+      if(left<=0)out.push({p:0,red:1,t:`${n}：${-left}分超過`,r});
+      else if(left<=S.set.lo){if(!r.loDone)out.push({p:1,t:`${n}：ラストオーダー（残り${left}分）`,r,k:'loDone'})}
+      else if(el>=S.set.call&&!r.called)out.push({p:3,t:`${n}：追加注文の声かけ（${el}分経過）`,r,k:'called'});
+    }else if(r.status==='booked'){
+      const d=Math.floor((now-base(r.date)-r.time*MIN)/MIN);
+      if(r.walkin&&!r.tables.length)out.push({p:1,t:`${label(r)} ${r.party}名：${Math.max(0,d)}分お待ち`,r});
+      else if(d>=10)out.push({p:1,red:1,t:`${n}：${d}分遅れ・未来店`,r});
+      else if(d>=-60&&!r.tables.length)out.push({p:1,red:1,t:`${hm(r.time)} ${label(r)} ${r.party}名：席が未定`,r});
+      if(d>=-60&&r.tables.length){
+        const [s,e]=span(r),b=r.tables.flatMap(t=>clashes(t,s,e,r.id,r.date).filter(x=>x.status==='seated'))[0];
+        if(b)out.push({p:0,red:1,t:`${names(r)}：${hm(r.time)}の${label(r)}と時間が重なります`,r});
+      }
+    }
+  }
+  return out.sort((a,b)=>a.p-b.p);
+}
+function renderAlerts(){
+  const net=sync.err||(ONLINE&&!sync.ready&&sync.slow?'最新の予約を確認できていません':'');
+  $('#alerts').innerHTML=(net?`<div class="alert red" style="padding-right:12px">${esc(net)}</div>`:'')+alertList().map(a=>`<div class="alert ${a.red?'red':''}">${esc(a.t)}${a.k?`<button data-act="ack" data-k="${a.k}" data-id="${a.r.id}">済み</button>`:`<button data-act="detail" data-id="${a.r.id}">開く</button>`}</div>`).join('');
+}
+const FIL={all:['すべて',()=>1],none:['席未定',r=>r.status==='booked'&&!r.tables.length],booked:['これから',r=>r.status==='booked'],seated:['来店中',r=>r.status==='seated'],end:['終了',r=>!live(r)]};
+const stName=r=>({booked:r.walkin?'待ち':'予約',seated:'来店中',done:'会計済み',cancel:'取消',noshow:'来店なし'}[r.status]);
+function renderList(){
+  const rs=onDay();
+  $('#filters').innerHTML=Object.entries(FIL).map(([k,[n,f]])=>`<button data-act="filter" data-k="${k}" aria-pressed="${filter===k}">${n} ${rs.filter(f).length}</button>`).join('');
+  const show=rs.filter(FIL[filter][1]);
+  $('#list').innerHTML=!rs.length?`<div class="empty">この日の予約はまだありません。<br><button data-act="new">予約を追加</button><button data-act="sample">練習用サンプルを入れる</button></div>`
+  :!show.length?'<div class="empty">該当する予約はありません。</div>'
+  :`<div class="row head"><span></span><span>時間</span><span>名前</span><span>人数</span><span>席</span><span>状態</span></div>`+show.map(r=>{
+    let sub=`${r.dur}分`;
+    if(r.status==='seated')sub=`滞在 ${mins(Date.now()-r.seatedAt)}/${r.dur}分`;
+    if(r.status==='done')sub=`滞在 ${mins(r.leftAt-r.seatedAt)}分${r.sales?' '+yen(r.sales):''}`;
+    sub=[sub,r.course,r.note].filter(Boolean).join('・');
+    const short=r.tables.length&&cap(r.tables)<r.party;
+    return`<div class="row ${live(r)?r.status:'end'} ${sel===r.id?'sel':''}" data-act="select" data-id="${r.id}" ${live(r)?`data-drag="${r.id}"`:''} tabindex="0" role="button">
+      <span class="handle" ${live(r)?'':'style="visibility:hidden"'} aria-hidden="true">⠿</span><span class="t">${hm(r.time)}</span>
+      <span class="nm"><b>${esc(label(r))}</b><small>${esc(sub)}</small></span><span>${r.party}名</span>
+      <span>${r.tables.length?esc(names(r)).replaceAll('+','+<wbr>')+(short?'<br><span class="none">席不足</span>':''):live(r)?'<span class="none">未定</span>':'—'}</span>
+      <span class="tag ${r.status==='booked'&&r.walkin?'wait':r.status}">${stName(r)}</span></div>`}).join('');
+}
+function renderBoard(){
+  $('#views').innerHTML=[['floor','座席図'],['time','時間表'],['rec','記録']].map(([k,n])=>`<button data-act="view" data-k="${k}" aria-pressed="${view===k}">${n}</button>`).join('');
+  $('#editBtn').hidden=view!=='floor';$('#editBtn').textContent=editing?'配置を完了':'席の配置を変更';
+  $('#addTableBtn').hidden=!editing;$('#autoBtn').hidden=editing||view==='rec';$('#legend').hidden=view!=='floor'||editing;
+  const s=sel&&get(sel);
+  $('#selbar').hidden=!s||view==='rec';
+  if(s)$('#selbar').innerHTML=`<b>${hm(s.time)} ${esc(label(s))} ${s.party}名</b><span>${live(s)?'移動先の席を押してください':''}</span><span class="push"></span>${s.status==='booked'&&s.tables.length&&s.date===today()?`<button class="primary" data-act="seat" data-id="${s.id}">来店</button>`:''}<button data-act="detail" data-id="${s.id}">詳細</button><button data-act="unselect">選択解除</button>`;
+  ({floor:renderFloor,time:renderTime,rec:renderRec})[view]();
+  if(s&&live(s))markFit(s);
+}
+function current(t){
+  const rs=onDay().filter(r=>live(r)&&r.tables.includes(t.id)),c=rs.find(r=>r.status==='seated');
+  return{c,next:rs.filter(r=>r.status==='booked')};
+}
+function renderFloor(){
+  const rows=rowsOf();
+  $('#board').innerHTML=`<div id="floor" class="${editing?'editing':''}" style="height:calc(var(--ch)*${rows})">`+S.tables.map(t=>{
+    const{c,next}=current(t),r=c||next[0],then=c?next[0]:next[1];let cls='',big='',sub='',burn='';
+    if(!editing&&c){
+      const el=mins(Date.now()-c.seatedAt),left=Math.ceil((c.seatedAt+c.dur*MIN-Date.now())/MIN);
+      cls=left<=0?'s-over':left<=S.set.lo?'s-lo':'s-seated';big=el+'分';
+      sub=left>0?`残${left}分`:`${-left}分超過`;burn=`<div class="burn" style="width:${Math.min(100,el/c.dur*100)}%"></div>`;
+    }else if(!editing&&r){cls='s-booked';big=hm(r.time)}
+    const on=r&&!editing;
+    return`<div class="tbl ${cls}" data-table="${t.id}" ${on?`data-drag="${r.id}"`:''} style="left:${t.x/COLS*100}%;top:calc(var(--ch)*${t.y});width:${t.w/COLS*100}%;height:calc(var(--ch)*${t.h})">
+      <div class="tin" data-act="table" data-id="${t.id}" tabindex="0" role="button" ${editing?'style="touch-action:none;cursor:move"':''}><div class="top"><b>${esc(t.name)}</b><span class="big">${big}</span>${on?'<span class="handle" aria-hidden="true">⠿</span>':''}</div>
+      ${on?`<div class="who">${esc(label(r))}</div><div class="sub">${r.party}名 ${sub}${then?` <span class="next">次${hm(then.time)}</span>`:''}</div>${burn}`:`<div class="sub">${t.cap}名席${t.tmp?'（仮）':''}</div>`}</div></div>`}).join('')+'</div>';
+}
+function renderTime(){
+  const o=S.set.open*60,c=S.set.close*60,L=c-o,pc=m=>(m-o)/L*100;
+  let hrs='',hd='';for(let h=S.set.open;h<S.set.close;h++){hrs+=`<span class="hr" style="left:${pc(h*60)}%"></span>`;hd+=`<span class="hr" style="left:${pc(h*60)}%">${h}時</span>`}
+  const n=nowMin(),nl=date===today()&&n>=o&&n<=c?`<span class="nowline" style="left:${pc(n)}%"></span>`:'';
+  const rs=onDay().filter(r=>live(r)||r.status==='done'),b0=base(date);
+  $('#board').innerHTML=`<div id="time"><div class="tl head"><div class="lab"></div><div class="track">${hd}</div></div>`+S.tables.map(t=>`<div class="tl" data-table="${t.id}"><div class="lab"><b>${esc(t.name)}</b><small>${t.cap}名席</small></div><div class="track" data-act="table" data-id="${t.id}">${hrs}${nl}${rs.filter(r=>r.tables.includes(t.id)).map(r=>{
+    const[s,e]=span(r).map(x=>(x-b0)/MIN),bad=live(r)&&clashes(t.id,...span(r),r.id,date).length;
+    return`<div class="blk ${r.status} ${bad?'clash':''}" ${live(r)?`data-drag="${r.id}"`:''} data-act="detail" data-id="${r.id}" title="${esc(label(r))}" style="left:${pc(s)}%;width:${(e-s)/L*100}%"><b>${esc(label(r))} ${r.party}名</b><br>${hm(s)}〜${hm(e)}</div>`}).join('')}</div></div>`).join('')+'</div>';
+}
+function renderRec(){
+  const ds=[...new Set(S.res.map(r=>r.date))].sort().reverse();
+  $('#board').innerHTML=ds.length?`<table class="rec"><thead><tr><th>日付</th><th>売上</th><th>目標比</th><th>来店</th><th>客単価</th><th>平均滞在</th><th>席の回転</th><th>来店なし</th></tr></thead><tbody>`+ds.map(d=>{
+    const k=stats(d),tg=S.targets[d],turn=k.sum([...k.done,...k.seated],r=>r.tables.length)/(S.tables.length||1);
+    return`<tr><td>${d.slice(5).replace('-','/')}</td><td>${yen(k.sales)}</td><td>${tg?Math.round(k.sales/tg*100)+'%':'—'}</td><td>${k.guests}名</td><td>${k.avg?yen(k.avg):'—'}</td><td>${k.stay?Math.round(k.stay)+'分':'—'}</td><td>${turn.toFixed(1)}回</td><td>${k.rs.filter(r=>r.status==='noshow').length}組</td></tr>`}).join('')+`</tbody></table><div class="bar" style="border:0"><button data-act="csv">CSVで保存（Excel用）</button></div>`:'<div class="empty">会計を記録すると、日ごとの売上や滞在時間がここに並びます。</div>';
+}
+function markFit(r){
+  const sp=span(r);
+  document.querySelectorAll('[data-table]').forEach(el=>{
+    const t=tab(el.dataset.table);el.classList.remove('fit-ok','fit-small','fit-ng');
+    if(r.tables.includes(t.id))return;
+    el.classList.add(clashes(t.id,...sp,r.id,r.date).length?'fit-ng':t.cap>=r.party?'fit-ok':'fit-small');
+  });
+}
+
+/* ---------- 席の割り当て ---------- */
+async function assign(id,tid){
+  const r=get(id);if(!r||!live(r)||r.tables.includes(tid))return;
+  const c=clashes(tid,...span(r),r.id,r.date),t=tab(tid);
+  const occ=S.res.find(x=>x.id!==id&&x.date===r.date&&x.status==='seated'&&x.tables.includes(tid));
+  if(r.status==='seated'&&occ)return toast(`${t.name}は${label(occ)}が使用中のため移動できません`);
+  if(c.length&&!await ask(`${t.name}は時間が重なっています`,`${c.map(x=>`${hm(x.time)} ${label(x)} ${x.party}名`).join('、')} と重なります（片付け${S.set.clean}分を含む）。`,'それでも割り当てる'))return;
+  // 人数が入りきっていない間は席を足し、足りていれば席を移す
+  const add=r.tables.length&&cap(r.tables)<r.party;
+  const ids=add?[...r.tables,tid]:[tid],lack=r.party-cap(ids);
+  sel=lack>0?id:null;
+  change(()=>{const x=get(id);if(x)x.tables=ids},lack>0?`${names({tables:ids})}に割り当て。あと${lack}名分の席を追加してください`:`${label(r)}を${names({tables:ids})}に割り当てました`);
+}
+async function seat(id){
+  const r=get(id);
+  if(!r.tables.length){sel=id;closeDlg();render();return toast('先に席を選んでください')}
+  const occ=S.res.find(x=>x.id!==id&&x.date===r.date&&x.status==='seated'&&x.tables.some(t=>r.tables.includes(t)));
+  if(occ)return toast(`${names(occ)}は${label(occ)}がまだ使用中です`);
+  closeDlg();sel=null;change(()=>{r.status='seated';r.seatedAt=Date.now();r.called=r.loDone=false},`${label(r)}が来店しました（${names(r)}）`);
+}
+
+/* ---------- ドラッグ ---------- */
+addEventListener('pointerdown',e=>{
+  if(e.button||e.target.closest('dialog'))return;
+  const te=editing&&e.target.closest('[data-table]');
+  if(te){drag={edit:te.dataset.table,el:te,x:e.clientX,y:e.clientY,pid:e.pointerId};return}
+  const el=e.target.closest('[data-drag]');
+  if(!el||(e.pointerType!=='mouse'&&!e.target.closest('.handle')))return;
+  drag={id:el.dataset.drag,x:e.clientX,y:e.clientY,pid:e.pointerId};
+  if(e.pointerType==='mouse')e.preventDefault();
+});
+addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.pid)return;
+  drag.cx=e.clientX;drag.cy=e.clientY;
+  if(!drag.on){
+    if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
+    if(drag.id&&view==='rec'){view='floor';renderBoard()}
+    drag.on=true;document.body.classList.add('dragging');
+    if(drag.id){const r=get(drag.id),g=document.createElement('div');g.id='ghost';g.textContent=`${label(r)} ${r.party}名`;document.body.append(g);markFit(r);autoScroll()}
+  }
+  if(drag.edit){
+    const t=tab(drag.edit),f=$('#floor'),cw=f.clientWidth/COLS,ch=f.clientHeight/rowsOf();
+    drag.nx=Math.max(0,Math.min(COLS-t.w,Math.round(t.x+(e.clientX-drag.x)/cw)));drag.ny=Math.max(0,Math.round(t.y+(e.clientY-drag.y)/ch));
+    drag.el.style.left=drag.nx/COLS*100+'%';drag.el.style.top=`calc(var(--ch)*${drag.ny})`;drag.el.style.zIndex=5;return;
+  }
+  const g=$('#ghost');g.style.left=e.clientX+'px';g.style.top=e.clientY+'px';hover();
+});
+function hover(){
+  document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));
+  const at=document.elementFromPoint(drag.cx,drag.cy);drag.t=at?.closest('[data-table]');drag.list=!!at?.closest('#listPane');
+  drag.t?.classList.add('over');
+}
+function autoScroll(){
+  if(!drag?.on)return;
+  const b=$('#board'),q=b.getBoundingClientRect(),z=45;
+  if(drag.cx>q.left&&drag.cx<q.right){
+    if(drag.cy>q.bottom-z)b.scrollTop+=8;else if(drag.cy>q.top&&drag.cy<q.top+z)b.scrollTop-=8;
+    if(drag.cx>q.right-z)b.scrollLeft+=8;else if(drag.cx<q.left+z)b.scrollLeft-=8;
+    hover();
+  }
+  requestAnimationFrame(autoScroll);
+}
+function endDrag(e,cancel){
+  if(!drag||e.pointerId!==drag.pid)return;
+  const d=drag;drag=null;if(!d.on)return;
+  document.body.classList.remove('dragging');$('#ghost')?.remove();
+  justDragged=true;setTimeout(()=>justDragged=false,60);
+  if(cancel)return render();
+  if(d.edit){
+    const t=tab(d.edit),hit=S.tables.some(o=>o!==t&&d.nx<o.x+o.w&&o.x<d.nx+t.w&&d.ny<o.y+o.h&&o.y<d.ny+t.h);
+    if(hit){render();return toast('ほかの席と重なるため置けません')}
+    return change(()=>{t.x=d.nx;t.y=d.ny});
+  }
+  const r=get(d.id);render();
+  if(d.t)assign(d.id,d.t.dataset.table);
+  else if(d.list&&r.status==='booked'&&r.tables.length)change(()=>{r.tables=[]},`${label(r)}の席を未定に戻しました`);
+}
+let justDragged=false;
+addEventListener('pointerup',e=>endDrag(e));addEventListener('pointercancel',e=>endDrag(e,true));
+
+/* ---------- ダイアログ ---------- */
+const dlg=$('#dlg');let askDone=null;
+function openDlg(h){dlg.innerHTML=h;if(!dlg.open)dlg.showModal()}
+function closeDlg(){if(dlg.open)dlg.close()}
+dlg.addEventListener('close',()=>{if(askDone){askDone(false);askDone=null}});
+function ask(t,b,ok){return new Promise(res=>{askDone=res;openDlg(`<div class="in"><h2>${esc(t)}</h2><p>${esc(b)}</p><div class="acts"><button data-act="askYes" class="primary">${esc(ok)}</button><button data-act="close">やめる</button></div></div>`)})}
+const durOpts=v=>[...new Set([60,90,100,120,150,180,Number(v)])].sort((a,b)=>a-b).map(m=>`<option value="${m}" ${m===Number(v)?'selected':''}>${m}分</option>`).join('');
+
+let form=null;
+function openForm(r,walkin,tid){
+  const m=nowMin(),def=date===today()?Math.max(S.set.open*60,Math.ceil(m/15)*15):18*60;
+  form={id:r?.id,walkin:r?r.walkin:walkin,tables:r?[...r.tables]:tid?[tid]:[],status:r?.status};
+  openDlg(`<form id="resForm"><h2>${r?'予約を変更':walkin?'予約なしのお客様':'予約を追加'}</h2><div class="fields">
+    ${walkin&&!r?'':`<label class="f">日付<input name="date" type="date" required value="${r?.date||date}"></label><label class="f">時間<input name="time" type="time" required value="${toInput(r?r.time:def)}"></label>`}
+    <label class="f">人数<input name="party" type="number" inputmode="numeric" min="1" max="200" required value="${r?.party||2}"></label>
+    <label class="f">滞在時間<select name="dur">${durOpts(r?.dur||S.set.dur)}</select></label>
+    <label class="f">名前<input name="name" maxlength="40" value="${esc(r?.name)}" autocomplete="off"></label>
+    <label class="f">電話番号（任意）<input name="phone" type="tel" maxlength="20" value="${esc(r?.phone)}" autocomplete="off"></label>
+    <label class="f wide">コース（任意）<input name="course" maxlength="40" list="courses" value="${esc(r?.course)}" autocomplete="off"></label>
+    <label class="f wide">メモ（誕生日、アレルギー、子ども用いすなど）<textarea name="note" maxlength="300">${esc(r?.note)}</textarea></label></div>
+    <datalist id="courses">${[...new Set(S.res.map(x=>x.course).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
+    <div id="avail"></div>
+    <div class="acts">${walkin&&!r?`<button class="primary" value="seat">席に案内する</button><button value="wait">待ちに入れる</button>`:'<button class="primary" value="save">保存</button>'}<button type="button" class="push" data-act="close">やめる</button></div></form>`);
+  renderAvail();
+}
+function readForm(){
+  const f=new FormData($('#resForm')),w=!f.has('date');
+  return{date:w?today():f.get('date'),time:w?nowMin():f.get('time')?fromInput(f.get('time')):0,party:Number(f.get('party'))||1,dur:Number(f.get('dur')),
+    name:f.get('name').trim(),phone:f.get('phone').trim(),course:f.get('course').trim(),note:f.get('note').trim()};
+}
+function formSpan(v){const o=form.id&&get(form.id);if(o?.status==='seated')return[o.seatedAt,o.seatedAt+v.dur*MIN];const s=base(v.date)+v.time*MIN;return[s,s+v.dur*MIN]}
+function renderAvail(){
+  const v=readForm();if(!v.date)return;
+  const[s,e]=formSpan(v),ok=new Set(free(s,e,form.id,v.date).map(t=>t.id)),sg=suggest(v.party,s,e,form.id,v.date);
+  const c=cap(form.tables);let msg='';
+  if(!sg){const n=nearTimes(v.party,v.time,v.dur,form.id,v.date);msg=`<div class="info bad">この時間は${v.party}名分の空きがありません。${n.length?`近い空き時間：${n.map(hm).join('、')}`:'前後3時間にも空きがありません。'}</div>`}
+  else msg=`<div class="info">おすすめ：<b>${esc(names({tables:sg}))}</b>（${cap(sg)}名席） <button type="button" data-act="useSug" data-ids="${sg.join(',')}">この席にする</button></div>`;
+  if(form.tables.length&&c<v.party)msg+=`<div class="info bad">選んだ席は${c}名分です。あと${v.party-c}名分足りません。</div>`;
+  $('#avail').innerHTML=msg+`<div class="chips" aria-label="席を選ぶ">${S.tables.map(t=>`<button type="button" data-act="chip" data-id="${t.id}" class="${ok.has(t.id)?'':'busy'}" aria-pressed="${form.tables.includes(t.id)}">${esc(t.name)}<small>${ok.has(t.id)?t.cap+'名席':'使用予定'}</small></button>`).join('')}</div>`;
+}
+dlg.addEventListener('input',e=>{if(e.target.closest('#resForm'))renderAvail()});
+dlg.addEventListener('submit',e=>{
+  e.preventDefault();const f=e.target,how=e.submitter?.value;
+  if(f.id==='resForm'){
+    const v=readForm(),old=form.id&&get(form.id),fm=form;
+    if(how==='seat'){
+      if(!fm.tables.length)return toast('席を選んでください');
+      const occ=S.res.find(x=>x.date===v.date&&x.status==='seated'&&x.tables.some(t=>fm.tables.includes(t)));
+      if(occ)return toast(`${names(occ)}は${label(occ)}が使用中です`);
+    }
+    if(old?.status==='seated'){
+      if(!fm.tables.length)return toast('来店中のため、席を1つ以上選んでください');
+      if(v.date!==old.date)return toast('来店中の予約は日付を変更できません');
+      const occ=S.res.find(x=>x!==old&&x.date===v.date&&x.status==='seated'&&x.tables.some(t=>fm.tables.includes(t)));
+      if(occ)return toast(`${names(occ)}は${label(occ)}が使用中です`);
+    }
+    const [s,en]=formSpan(v),hit=fm.tables.some(t=>clashes(t,s,en,fm.id,v.date).length);
+    date=v.date;closeDlg();
+    change(()=>{
+      if(old)Object.assign(old,v,{tables:fm.tables});
+      else S.res.push({id:uid(),...v,walkin:!!fm.walkin,tables:how==='wait'?[]:fm.tables,status:how==='seat'?'seated':'booked',...(how==='seat'?{seatedAt:Date.now()}:{})});
+    },hit&&how!=='wait'?'保存しました。ほかの予約と時間が重なっています':'保存しました');
+  }
+  if(f.id==='payForm'){
+    const r=get(f.dataset.id),n=Number(new FormData(f).get('sales'))||0;closeDlg();
+    change(()=>{r.sales=n;if(r.status!=='done'){r.status='done';r.leftAt=Date.now()}},`${label(r)}の会計を記録しました`);
+  }
+  if(f.id==='tableForm'){
+    const d=new FormData(f),t=tab(f.dataset.id),n={name:d.get('name').trim(),cap:+d.get('cap'),w:+d.get('w'),h:+d.get('h'),tmp:false};
+    const x=Math.min(t.x,COLS-n.w);
+    if(S.tables.some(o=>o!==t&&x<o.x+o.w&&o.x<x+n.w&&t.y<o.y+o.h&&o.y<t.y+n.h))return toast('その大きさだとほかの席と重なります');
+    closeDlg();change(()=>{Object.assign(t,n,{x});S.tables.sort(byName)},'席を変更しました');
+  }
+  if(f.id==='setForm'){
+    const d=Object.fromEntries(new FormData(f));
+    if(+d.close<=+d.open)return toast('閉店は開店より後の時間にしてください');
+    closeDlg();change(()=>{S.targets[date]=+d.target||0;for(const k of['dur','lo','call','clean','open','close','spend'])S.set[k]=+d[k]||0},'設定を保存しました');
+  }
+});
+function openDetail(id){
+  const r=get(id),td=r.date===today(),b=(a,t,c='')=>`<button data-act="${a}" data-id="${id}" class="${c}">${t}</button>`;
+  const row=(a,v)=>v?`<dt>${a}</dt><dd>${v}</dd>`:'';
+  let time=`${hm(r.time)}〜${hm(r.time+r.dur)}（${r.dur}分）`;
+  if(r.seatedAt&&r.status!=='booked'){const f=x=>hm(Math.floor((x-base(r.date))/MIN));time=`来店 ${f(r.seatedAt)}、${r.status==='done'?`退店 ${f(r.leftAt)}（${mins(r.leftAt-r.seatedAt)}分）`:`終了予定 ${f(r.seatedAt+r.dur*MIN)}`}`}
+  openDlg(`<div class="in"><h2>${esc(label(r))} ${r.party}名 <span class="tag ${r.status}">${stName(r)}</span></h2><dl>${row('時間',time)}${row('席',esc(names(r))||'未定')}${row('コース',esc(r.course))}${row('電話',esc(r.phone))}${row('メモ',esc(r.note))}${row('会計',r.sales?yen(r.sales):'')}</dl>
+  <div class="acts">${r.status==='booked'&&td?b('seat','来店','primary'):''}${r.status==='seated'?b('pay','会計・退店','primary')+b('ext','30分延長'):''}${r.status==='done'?b('pay','金額を変更')+b('back','来店中に戻す'):''}${live(r)?b('editRes','変更')+b('pick','席を移動'):''}${r.status==='booked'?b('noshow','来店なし','danger')+b('cancel','予約取消','danger'):''}${r.status==='cancel'||r.status==='noshow'?b('restore','予約に戻す')+b('delete','完全に削除','danger'):''}<button class="push" data-act="close">閉じる</button></div></div>`);
+}
+function openTable(tid){
+  const t=tab(tid),rs=onDay().filter(r=>(live(r)||r.status==='done')&&r.tables.includes(tid));
+  openDlg(`<div class="in"><h2>${esc(t.name)}（${t.cap}名席）</h2>${rs.length?rs.map(r=>`<button style="display:block;width:100%;text-align:left;margin-bottom:6px" data-act="detail" data-id="${r.id}">${hm(r.time)}　${esc(label(r))} ${r.party}名　<span class="tag ${r.status}">${stName(r)}</span></button>`).join(''):'<p>この日の予約はありません。</p>'}
+  <div class="acts">${date===today()&&!rs.some(r=>r.status==='seated')?`<button class="primary" data-act="walkin" data-id="${tid}">予約なし来店</button>`:''}<button data-act="new" data-id="${tid}">この席で予約を追加</button><button class="push" data-act="close">閉じる</button></div></div>`);
+}
+function openTableEdit(tid){
+  const t=tab(tid),o=(v,a)=>a.map(([k,n])=>`<option value="${k}" ${k===v?'selected':''}>${n}</option>`).join('');
+  openDlg(`<form id="tableForm" data-id="${tid}"><h2>席を変更</h2><div class="fields"><label class="f">席の名前<input name="name" required maxlength="8" value="${esc(t.name)}"></label><label class="f">定員<input name="cap" type="number" min="1" max="50" required value="${t.cap}"></label>
+  <label class="f">横幅<select name="w">${o(t.w,[[3,'小'],[4,'標準'],[6,'大'],[9,'特大']])}</select></label><label class="f">高さ<select name="h">${o(t.h,[[3,'小'],[4,'標準'],[6,'大']])}</select></label></div><div class="acts"><button class="primary">保存</button><button type="button" data-act="delTable" data-id="${tid}" class="danger">この席を削除</button><button type="button" class="push" data-act="close">やめる</button></div></form>`);
+}
+function openSettings(){
+  const s=S.set,n=(k,l,max=999)=>`<label class="f">${l}<input name="${k}" type="number" inputmode="numeric" min="0" max="${max}" required value="${s[k]}"></label>`;
+  openDlg(`<form id="setForm"><h2>設定</h2><div class="fields"><label class="f">${date.slice(5).replace('-','/')} の売上目標（円）<input name="target" type="number" inputmode="numeric" min="0" value="${S.targets[date]||''}"></label>${n('spend','想定の客単価（円）',99999)}
+  ${n('dur','基本の滞在時間（分）',480)}${n('lo','ラストオーダー（終了の何分前）')}${n('call','追加注文の声かけ（来店から何分後）')}${n('clean','片付け時間（分）',60)}${n('open','時間表の開始（時）',23)}${n('close','時間表の終了（時、深夜1時は25）',29)}</div>
+  <div class="acts"><button class="primary">保存</button><button type="button" class="push" data-act="close">やめる</button></div>
+  <h2 style="margin-top:22px">データ</h2><div class="info">${ONLINE?'同じアカウントで開いた端末どうしで同期します。直近2か月分を表示します。':'このブラウザの中だけに保存しています。'}</div>
+  <div class="acts"><button type="button" data-act="backup">バックアップを保存</button><button type="button" data-act="restoreFile">バックアップから戻す</button>${S.res.some(r=>r.sample)?'<button type="button" data-act="delSample" class="danger">サンプルを消す</button>':''}</div></form>`);
+}
+function openPay(id){const r=get(id);openDlg(`<form id="payForm" data-id="${id}"><h2>${esc(label(r))} ${r.party}名の会計</h2><label class="f">会計金額（円）<input name="sales" type="number" inputmode="numeric" min="0" autofocus value="${r.sales||''}"></label><p class="info">空欄でも退店を記録できます。金額は後から入力できます。</p><div class="acts"><button class="primary">記録する</button><button type="button" class="push" data-act="close">やめる</button></div></form>`)}
+async function download(filename,text,type){
+  if(ONLINE){const d=await claude.use('downloads');if(!d)return toast('この画面ではファイルを保存できません');try{await d.save({filename,data:new Blob([text],{type})})}catch(e){toast('ファイルは保存されませんでした')}return}
+  // ホーム画面から開いたiPadなどでは、共有メニューから保存する
+  const file=new File([text],filename,{type});
+  if(matchMedia('(display-mode:standalone)').matches&&matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')toast('ファイルを保存できませんでした')}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+function sample(){
+  const td=date===today(),n=td?nowMin():18*60,q=m=>Math.round(m/15)*15,R=(time,name,party,tables,x={})=>({id:uid(),date,time,dur:120,name,party,phone:'',course:'',note:'',tables,status:'booked',sample:true,...x});
+  const on=S.tables.map(t=>t.id),st=(ago,name,p,i,x)=>R(n-ago,name,p,on[i]?[on[i]]:[],{status:'seated',seatedAt:Date.now()-ago*MIN,...x});
+  const a=[R(q(n+30),'サンプル佐藤',4,[],{note:'誕生日'}),R(q(n+45),'サンプル鈴木',2,[]),R(q(n+60),'サンプル高橋',10,[],{course:'コース'}),R(q(n+90),'サンプル田中',5,[])];
+  if(td&&on.length>=4)a.push(st(20,'サンプル伊藤',3,0),st(55,'サンプル渡辺',4,1),st(100,'サンプル山本',2,2),st(128,'サンプル中村',4,3));
+  change(()=>S.res.push(...a),'サンプルを入れました。設定から消せます');
+}
+
+/* ---------- 操作 ---------- */
+const A={
+  day:d=>{const x=new Date(date+'T12:00');x.setDate(x.getDate()+ +d.d);date=ymd(x);sel=null;render()},
+  today:()=>{date=today();sel=null;render()},
+  filter:d=>{filter=d.k;renderList()},
+  view:d=>{view=d.k;editing=false;render()},
+  edit:()=>{editing=!editing;sel=null;render()},
+  select:d=>{const r=get(d.id);if(!live(r))return openDetail(d.id);if(sel===d.id)return openDetail(d.id);sel=d.id;if(view==='rec')view='floor';editing=false;render()},
+  unselect:()=>{sel=null;render()},
+  table:d=>{if(editing)return openTableEdit(d.id);const r=sel&&get(sel);if(r&&live(r)&&!r.tables.includes(d.id))return assign(sel,d.id);openTable(d.id)},
+  new:d=>openForm(null,false,d.id),walkin:d=>{date=today();render();openForm(null,true,d.id)},
+  detail:d=>openDetail(d.id),editRes:d=>openForm(get(d.id)),pick:d=>{sel=d.id;view=view==='rec'?'floor':view;editing=false;closeDlg();render()},
+  seat:d=>seat(d.id),pay:d=>openPay(d.id),
+  ext:d=>{const r=get(d.id);closeDlg();change(()=>{r.dur+=30;r.loDone=false},'30分延長しました')},
+  back:d=>{const r=get(d.id);if(S.res.some(x=>x!==r&&x.date===r.date&&x.status==='seated'&&x.tables.some(t=>r.tables.includes(t))))return toast('席がほかのお客様で使用中です');closeDlg();change(()=>{r.status='seated';delete r.leftAt},'来店中に戻しました')},
+  noshow:d=>{closeDlg();change(()=>{get(d.id).status='noshow'},'来店なしにしました')},
+  cancel:d=>{closeDlg();change(()=>{get(d.id).status='cancel'},'予約を取り消しました')},
+  restore:d=>{closeDlg();change(()=>{const r=get(d.id);r.status='booked';r.tables=[]},'予約に戻しました。席を選び直してください')},
+  delete:d=>{closeDlg();change(()=>{S.res=S.res.filter(r=>r.id!==d.id)},'削除しました')},
+  ack:d=>change(()=>{get(d.id)[d.k]=true}),
+  undo:undoLast,
+  auto:()=>{
+    const todo=onDay().filter(r=>r.status==='booked'&&!r.tables.length).sort((a,b)=>b.party-a.party||a.time-b.time);
+    if(!todo.length)return toast('席が未定の予約はありません');
+    let n=0;sel=null;change(()=>{for(const r of todo){const s=suggest(r.party,...span(r),r.id,r.date);if(s){r.tables=s;n++}}});
+    toast(`${n}組に席を割り当てました${n<todo.length?`。${todo.length-n}組は空きがありません`:''}`,n>0);
+  },
+  chip:d=>{form.tables=form.tables.includes(d.id)?form.tables.filter(x=>x!==d.id):[...form.tables,d.id];renderAvail()},
+  useSug:d=>{form.tables=d.ids.split(',');renderAvail()},
+  addTable:()=>{const y=Math.max(0,...S.tables.map(t=>t.y+t.h)),id=uid();change(()=>S.tables.push({id,name:'新'+(S.tables.length+1),cap:CAP,x:0,y,w:4,h:4}));openTableEdit(id)},
+  delTable:d=>{if(S.res.some(r=>live(r)&&r.tables.includes(d.id)))return toast('予約が入っている席は削除できません');closeDlg();change(()=>{S.tables=S.tables.filter(t=>t.id!==d.id)},'席を削除しました')},
+  settings:openSettings,close:closeDlg,askYes:()=>{const f=askDone;askDone=null;closeDlg();f(true)},
+  sample,delSample:()=>{closeDlg();change(()=>{S.res=S.res.filter(r=>!r.sample)},'サンプルを消しました')},
+  backup:()=>download(`予約バックアップ_${ymd(new Date())}.json`,JSON.stringify(S),'application/json'),
+  restoreFile:()=>{const i=document.createElement('input');i.type='file';i.accept='.json';i.onchange=async()=>{try{const x=JSON.parse(await i.files[0].text());if(!Array.isArray(x.tables)||!Array.isArray(x.res)||!x.set)throw 0;closeDlg();change(()=>{S={...defaults(),...migrate(x)}},'バックアップから戻しました')}catch(e){toast('このファイルは読み込めませんでした')}};i.click()},
+  csv:()=>{const q=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return`"${v.replace(/"/g,'""')}"`};
+    download(`予約記録_${ymd(new Date())}.csv`,'\ufeff'+[['日付','時間','名前','人数','席','コース','状態','滞在分','会計','メモ'],...[...S.res].sort((a,b)=>a.date.localeCompare(b.date)||a.time-b.time).map(r=>[r.date,hm(r.time),label(r),r.party,names(r),r.course,stName(r),r.leftAt?mins(r.leftAt-r.seatedAt):'',r.sales||'',r.note])].map(l=>l.map(q).join(',')).join('\r\n'),'text/csv')}
+};
+document.addEventListener('click',e=>{if(justDragged)return;const b=e.target.closest('[data-act]');if(b&&!b.disabled)A[b.dataset.act]({...b.dataset})});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button]')){e.preventDefault();e.target.click()}if(e.key==='Escape'&&sel&&!dlg.open){sel=null;render()}});
+$('#date').addEventListener('change',e=>{if(e.target.value){date=e.target.value;sel=null;render()}});
+addEventListener('storage',e=>{if(!ONLINE&&e.key===KEY&&e.newValue){S=JSON.parse(e.newValue);undo=[];render()}});
+let lastDay=today();
+setInterval(()=>{const t=today();if(t!==lastDay){if(date===lastDay)date=t;lastDay=t}if(!drag&&document.activeElement!==$('#date'))render()},15000);
+/* ページ更新時に入力中の予約を引き継ぐ */
+let kept=null;
+function restoreForm(){
+  if(!kept)return;const k=kept;kept=null;date=k.date;render();openForm(k.f.id&&get(k.f.id),k.f.walkin);
+  for(const[n,v]of k.v){const e=$('#resForm').elements[n];if(e)e.value=v}form.tables=k.f.tables;renderAvail();
+}
+render();
+if(!ONLINE&&location.protocol.startsWith('http')){ // 電波が悪くても開けるように画面を端末に残す
+  navigator.serviceWorker?.register('sw.js').catch(()=>{});
+  navigator.storage?.persist?.().catch(()=>{});
+}
+if(ONLINE){
+  const hot=claude.hot;
+  hot?.snapshot?.(()=>({form:$('#resForm')?{f:form,v:[...new FormData($('#resForm'))],date}:null}));
+  const boot=d=>{kept=d?.form||null;connect().catch(()=>{sync.err='データを開けませんでした。ページを開き直してください';render()})};
+  hot?.ready?hot.ready(boot):boot(hot?.data);
+}
+</script>
+</body>
+</html>
